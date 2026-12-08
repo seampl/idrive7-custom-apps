@@ -5,7 +5,7 @@ permissions:
   contents: write
 jobs:
   rebuild:
-    if: github.ref == 'refs/heads/feature/speed-limit-alsace'
+    if: github.ref == 'refs/heads/feature/speed-limit-trip'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,25 +15,40 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '8.16.2'
-      - name: Fetch Alsace map and verify checksum
+      - name: Fetch and build four regional maps
+        shell: bash
         run: |
-          cd "$RUNNER_TEMP"
-          url=https://download.geofabrik.de/europe/france/alsace/alsace-latest.osm.pbf
-          curl --retry 4 -fsSL "$url" -o alsace-latest.osm.pbf
-          curl --retry 4 -fsSL "$url.md5" -o alsace-latest.osm.pbf.md5
-          md5sum -c alsace-latest.osm.pbf.md5
-      - name: Build explicit limit map
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/osm"
+          build_map() {
+            local name="$1" label="$2" base="$3"
+            local src="$RUNNER_TEMP/osm/$name-latest.osm.pbf"
+            curl --retry 4 -fsSL "$base/$name-latest.osm.pbf" -o "$src"
+            curl --retry 4 -fsSL "$base/$name-latest.osm.pbf.md5" -o "$src.md5"
+            (cd "$RUNNER_TEMP/osm" && md5sum -c "$name-latest.osm.pbf.md5")
+            python3 kit/tools/pack_sli.py "$src" -o "apps/speed_limit/$name.pack" --region "$label (explicit limits only)"
+            test "$(stat -c %s "apps/speed_limit/$name.pack")" -lt 90000000
+            rm "$src" "$src.md5"
+          }
+          root=https://download.geofabrik.de/europe
+          build_map alsace Alsace "$root/france/alsace"
+          build_map franche-comte Franche-Comte "$root/france/franche-comte"
+          build_map switzerland Switzerland "$root/switzerland"
+          build_map rhone-alpes Rhone-Alpes "$root/france/rhone-alpes"
+          du -h apps/speed_limit/*.pack
+          total=$(stat -c %s apps/speed_limit/*.pack | awk '{s+=$1} END{printf "%.0f",s}')
+          test "$total" -lt 115000000
+      - name: Validate regional matching and map files
         run: |
-          python3 kit/tools/pack_sli.py "$RUNNER_TEMP/alsace-latest.osm.pbf" -o apps/speed_limit/alsace.pack --region 'Alsace (explicit limits only)'
-          test "$(stat -c %s apps/speed_limit/alsace.pack)" -lt 35000000
           node --check apps/speed_limit/main.js
+          node --check apps/speed_limit/regional_pack.js
           node kit/tools/test_speed_limit_alsace.js apps/speed_limit/alsace.pack
-      - name: Commit verified regional pack
+          node kit/tools/test_speed_limit_trip.js apps/speed_limit
+      - name: Commit verified maps
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git rm --ignore-unmatch apps/speed_limit/georgia.pack
-          git add apps/speed_limit/alsace.pack
+          git add apps/speed_limit/alsace.pack apps/speed_limit/franche-comte.pack apps/speed_limit/switzerland.pack apps/speed_limit/rhone-alpes.pack
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m 'Build Alsace explicit speed-limit map'
-          git push origin HEAD:feature/speed-limit-alsace
+          git commit -m 'Build four verified regional speed-limit maps'
+          git push origin HEAD:feature/speed-limit-trip
