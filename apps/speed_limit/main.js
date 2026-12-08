@@ -69,11 +69,16 @@ class Engine {
         this.viewAt = 0;
         this.speed = null;
         this.fix = null;
-        this.cams = null;               // speed cameras ahead (the pack's), while active
+        this.cams = null;
+        this.cameraRegion = null;
         this.camera = null;             // { dist, ms } of the one ahead
         this.listeners = [];
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
+            if (k === 'cameras' && this.settings.get('cameras') !== 'warn') {
+                this.camera = null; this.cams = null; this.cameraRegion = null;
+                this._decide(Date.now());
+            }
             if (/^def/.test(k) && this.matcher) this.matcher.setDefaults(this.defaults());
             if (this.active) this.outputs.update(this.view, Date.now());
             this._changed();
@@ -120,7 +125,7 @@ class Engine {
             try {
                 this.pack = openRegionalPack();
                 this.matcher = new Matcher(this.pack, { defaults: this.defaults() });
-                this.cams = new Cameras(this.pack.cameras);
+                this.cams = null; this.cameraRegion = null;
                 if (this.demoOn) this.demo = new DemoDrive(this.pack, { way: this.settings.get('demoWay'), speed: this.settings.get('demoSpeed') });
             } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); this.active = false; return; }
             if (!this.demoOn) this.position.start().catch((e) => this.log.warn('position: ' + e));
@@ -132,7 +137,7 @@ class Engine {
             this.position.stop().catch(() => {});
             this.outputs.stop();
             if (this.pack) this.pack.close();
-            this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null;
+            this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
             this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
         }
         this._changed();
@@ -169,8 +174,21 @@ class Engine {
             this.pack.close();
             this.log.warn('regional map: ' + String(e.message || e));
         }
-        // a speed camera ahead (setting "cameras"): a few multiplications per camera near the car
         this.camera = null;
+        if (this.settings.get('cameras') === 'warn' && this.fix && this.region && this.res && this.res.state === 'match' && this.matcher.heading != null) {
+            try {
+                if (this.cameraRegion !== this.region || !this.cams) {
+                    this.cams = new Cameras(this.pack.camerasFor(this.res.piece));
+                    this.cameraRegion = this.region;
+                }
+                this.camera = this.cams.update(this.fix, this.matcher.heading, now);
+            } catch (e) {
+                this.cams = null; this.cameraRegion = null;
+                this.log.warn('camera data: ' + String(e.message || e));
+            }
+        } else {
+            this.cams = null; this.cameraRegion = null;
+        }
         this._decide(now);
         this.outputs.update(this.view, now);
         if (this.settings.get('driveLog') !== false) this._driveLog(now);

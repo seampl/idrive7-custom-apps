@@ -3,6 +3,7 @@ const assert = require('assert');
 const path = require('path');
 const {RegionalPack, REGIONS}=require('../../apps/speed_limit/regional_pack');
 const {Matcher}=require('../../apps/speed_limit/matcher');
+const {Cameras}=require('../../apps/speed_limit/cameras');
 const {LimitPack,merc,SRC}=require('../../apps/speed_limit/limitpack');
 const fakeRegions=[['a','A'],['b','B']];
 let opened=0;
@@ -12,6 +13,7 @@ const mk=(file)=>{
     let closed=false;
     opened++;
     return {meta:{region:label+' (explicit limits only)',bbox:box},count:1,
+      cameras:{n:1,x:[x],y:[y+100],dir:[0],ms:[a?50:80]},
       near:()=>{assert(!closed);return [0];},
       piece:()=>({id:0,way:a?1:2,cls:0,flags:0,limF:a?50:80,limB:a?50:80,src:SRC.NUM|(SRC.NUM<<2)}),
       points:()=>[x,y-100,x,y+100],
@@ -23,8 +25,10 @@ const matcher=new Matcher(p,{defaults:{explicitOnly:true}});
 const fix=(lon)=>{const a=merc(0.5,lon);return {x:a[0],y:a[1],heading:0,speed:30};};
 let a=matcher.update(fix(0.98),1000);
 assert.strictEqual(a.limit,50);assert.strictEqual(p.regionOf(a.piece),'A');
+assert.strictEqual(new Cameras(p.camerasFor(a.piece)).update(fix(0.98),0,1000).ms,50);
 let b=matcher.update(fix(1.02),2000);
 assert.strictEqual(b.limit,80);assert.strictEqual(p.regionOf(b.piece),'B');
+assert.strictEqual(new Cameras(p.camerasFor(b.piece)).update(fix(1.02),0,2000).ms,80);
 assert.strictEqual(p.covers(0,0,0),true);
 assert.strictEqual(p.covers(1e8,1e8,0),false);
 p.close();assert.strictEqual(opened,0);
@@ -33,7 +37,10 @@ if(process.argv[2]){
     for(const entry of REGIONS){
         const pack=LimitPack.open(path.join(dir,entry[0]+'.pack'));
         assert.strictEqual(pack.meta.region,entry[1]+' (explicit limits only)');
-        assert(pack.count>0);assert.strictEqual(pack.cameras.n,0);
+        assert(pack.count>0);
+        assert.strictEqual(pack.cameras.n,pack.cameras.x.length);
+        assert.strictEqual(pack.cameras.n,pack.cameras.y.length);
+        console.log(entry[1]+': '+pack.cameras.n+' camera entries');
         const m=new Matcher(regional,{defaults:{explicitOnly:true}});
         let known=0;
         for(let i=0;i<pack.count;i++){

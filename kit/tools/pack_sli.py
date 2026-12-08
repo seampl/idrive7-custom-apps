@@ -757,6 +757,7 @@ def main(argv=None):
     ap.add_argument('pbf')
     ap.add_argument('-o', '--out', required=True)
     ap.add_argument('--region', default='Georgia')
+    ap.add_argument('--include-cameras', action='store_true')
     a = ap.parse_args(argv)
     global EXPLICIT_ONLY
     EXPLICIT_ONLY = a.region.endswith(' (explicit limits only)')
@@ -768,7 +769,7 @@ def main(argv=None):
     pieces, cells, grid, bbox, stats = compile_pack(roads, rings, places, coords, log)
     data_date = time.strftime('%Y-%m-%d', time.gmtime(ts)) if ts else None
     write(a.out, pieces, cells, grid, bbox, {'region': a.region, 'source': os.path.basename(a.pbf),
-                                              'data': data_date, 'built': time.strftime('%Y-%m-%d')}, [] if EXPLICIT_ONLY else cameras)
+                                              'data': data_date, 'built': time.strftime('%Y-%m-%d')}, [] if EXPLICIT_ONLY and not a.include_cameras else cameras)
     km = stats['km'] or 1
     log('%s: %.1f MB, %d pieces, %.0f km of road (%.0f s)' % (a.out, os.path.getsize(a.out) / 1e6, len(pieces), km,
                                                                time.time() - t0))
