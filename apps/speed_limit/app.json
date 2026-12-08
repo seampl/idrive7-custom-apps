@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
-  "title": "Speed Limit Alsace (test)",
-  "description": "Offline OpenStreetMap explicit numeric limits in Alsace only. Experimental, informational; no inferred limits.",
-  "version": "1.0.14",
+  "title": "Speed Limit Trip (test)",
+  "description": "Offline numeric OSM speed limits in Alsace, Franche-Comte, Switzerland and Rhone-Alpes. Experimental, informational.",
+  "version": "1.0.15",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -11,7 +11,7 @@
   "mguHmi": [
     "ID7"
   ],
-  "maxDiskUsage": 41943040,
+  "maxDiskUsage": 134217728,
   "signals": {
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s"

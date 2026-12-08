@@ -31,12 +31,8 @@ const { Fixes } = require('./fixes');
 const { unmerc } = require('./limitpack');
 
 const APP_ID = 'speed_limit';
-const PACK = path.join(__dirname, 'alsace.pack');
-function openRegionalPack() {
-    const p = LimitPack.open(PACK);
-    if (p.meta.region !== 'Alsace (explicit limits only)') { p.close(); throw new Error('Unexpected map region'); }
-    return p;
-}
+const { RegionalPack } = require('./regional_pack');
+function openRegionalPack() { return new RegionalPack(__dirname); }
 const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
@@ -54,6 +50,7 @@ class Engine {
         this.matcher = null;
         this.meta = null;               // the map's META (its date, for the page), read once
         this.packError = '';
+        this.region = null;
         try { const p = openRegionalPack(); this.meta = p.meta; this.log.info('map: ' + p.describe()); p.close(); } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); }
         this.fixes = new Fixes(path.join(bg.dataDir || '.', 'corrections.json'), this.log);
         if (this.fixes.count) this.log.info('corrections: ' + this.fixes.count + (this.fixes.count === 1 ? ' road' : ' roads'));
@@ -122,7 +119,7 @@ class Engine {
             this.log.info('on: matching');
             try {
                 this.pack = openRegionalPack();
-                this.matcher = new Matcher(this.pack, { defaults: this.defaults(), fixes: this.fixes });
+                this.matcher = new Matcher(this.pack, { defaults: this.defaults() });
                 this.cams = new Cameras(this.pack.cameras);
                 if (this.demoOn) this.demo = new DemoDrive(this.pack, { way: this.settings.get('demoWay'), speed: this.settings.get('demoSpeed') });
             } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); this.active = false; return; }
@@ -136,7 +133,7 @@ class Engine {
             this.outputs.stop();
             if (this.pack) this.pack.close();
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null;
-            this.view = null; this.res = null; this.fix = null; this.speed = null;
+            this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
         }
         this._changed();
     }
@@ -155,7 +152,23 @@ class Engine {
         if (!this.demo) { this.position.poll(now); this.outputs.tick(now); } else this.outputs.tick(now);
         this.fix = this.demo ? this.demo.fix(now) : this.position.fix(now);
         this.speed = this.demo ? this.demo.speedKmh(now) : this.position.speedKmh(now);
-        this.res = this.matcher.update(this.fix, now);
+        try {
+            if (!this.fix || !this.pack.covers(this.fix.x, this.fix.y, 0)) {
+                this.pack.close();
+                this.matcher.reset();
+                this.res = null;
+            } else this.res = this.matcher.update(this.fix, now);
+            const region = this.res && this.res.state === 'match' ? this.pack.regionOf(this.res.piece) : null;
+            if (region !== this.region) {
+                this.region = region;
+                this.log.info('map region: ' + (region || 'no match'));
+            }
+        } catch (e) {
+            this.res = null; this.region = null;
+            this.matcher.reset();
+            this.pack.close();
+            this.log.warn('regional map: ' + String(e.message || e));
+        }
         // a speed camera ahead (setting "cameras"): a few multiplications per camera near the car
         this.camera = null;
         this._decide(now);
@@ -195,6 +208,7 @@ class Engine {
     correct(kmh) {
         const rd = this.road();
         if (!rd) return false;
+        if (kmh) return false;
         if (!kmh) { this.fixes.remove(rd.way, 'back to the map on the page'); this._refresh(); return true; }
         const { limitOf } = require('./matcher');
         const d = this.defaults(), same = (rd.P.flags & 1) || rd.dir === 0 || limitOf(rd.P, 1, d).limit === limitOf(rd.P, -1, d).limit;
@@ -355,7 +369,7 @@ function fixesText(e) {
 }
 
 function mapText(e) {
-    return e.meta ? 'Map: OpenStreetMap ' + (e.meta.data || '') + ', (c) OpenStreetMap contributors, ODbL' : 'Map: -';
+    return e.meta ? 'Map: ' + (e.region || 'no match') + ' / OpenStreetMap, ODbL' : 'Map: -';
 }
 
 mgu.run({

@@ -1,0 +1,55 @@
+'use strict';
+const assert = require('assert');
+const path = require('path');
+const {RegionalPack, REGIONS}=require('../../apps/speed_limit/regional_pack');
+const {Matcher}=require('../../apps/speed_limit/matcher');
+const {LimitPack,merc,SRC}=require('../../apps/speed_limit/limitpack');
+const fakeRegions=[['a','A'],['b','B']];
+let opened=0;
+const mk=(file)=>{
+    const a=path.basename(file)==='a.pack', label=a?'A':'B', box=a?[0,0,1,1.1]:[0,0.9,1,2], x=merc(0.5,a?0.98:1.02)[0];
+    const y=merc(0.5,1)[1];
+    let closed=false;
+    opened++;
+    return {meta:{region:label+' (explicit limits only)',bbox:box},count:1,
+      near:()=>{assert(!closed);return [0];},
+      piece:()=>({id:0,way:a?1:2,cls:0,flags:0,limF:a?50:80,limB:a?50:80,src:SRC.NUM|(SRC.NUM<<2)}),
+      points:()=>[x,y-100,x,y+100],
+      close:()=>{if(!closed){opened--;closed=true;}}};
+};
+const p=new RegionalPack('.',mk,fakeRegions);
+assert.strictEqual(opened,0);
+const matcher=new Matcher(p,{defaults:{explicitOnly:true}});
+const fix=(lon)=>{const a=merc(0.5,lon);return {x:a[0],y:a[1],heading:0,speed:30};};
+let a=matcher.update(fix(0.98),1000);
+assert.strictEqual(a.limit,50);assert.strictEqual(p.regionOf(a.piece),'A');
+let b=matcher.update(fix(1.02),2000);
+assert.strictEqual(b.limit,80);assert.strictEqual(p.regionOf(b.piece),'B');
+assert.strictEqual(p.covers(0,0,0),true);
+assert.strictEqual(p.covers(1e8,1e8,0),false);
+p.close();assert.strictEqual(opened,0);
+if(process.argv[2]){
+    const dir=process.argv[2], regional=new RegionalPack(dir);
+    for(const entry of REGIONS){
+        const pack=LimitPack.open(path.join(dir,entry[0]+'.pack'));
+        assert.strictEqual(pack.meta.region,entry[1]+' (explicit limits only)');
+        assert(pack.count>0);assert.strictEqual(pack.cameras.n,0);
+        const m=new Matcher(regional,{defaults:{explicitOnly:true}});
+        let known=0;
+        for(let i=0;i<pack.count;i++){
+            const q=pack.piece(i);
+            if((q.src&3)!==SRC.NUM||q.limF<=0)continue;
+            known++;
+            if(known<=20){
+                const pts=pack.points(i,q);
+                const x=(pts[0]+pts[2])/2,y=(pts[1]+pts[3])/2;
+                assert(regional.covers(x,y,0));
+                assert(regional.near(x,y,50).length>0);
+            }
+        }
+        assert(known>0);pack.close();
+        console.log(entry[1]+': '+known+' explicitly tagged forward pieces');
+    }
+    regional.close();
+}
+console.log('PASS regional selection and matching');

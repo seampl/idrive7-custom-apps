@@ -1,0 +1,64 @@
+'use strict';
+const path = require('path');
+const { LimitPack, merc } = require('./limitpack');
+const STRIDE = 4294967296;
+const REGIONS = [
+    ['alsace', 'Alsace'],
+    ['franche-comte', 'Franche-Comte'],
+    ['switzerland', 'Switzerland'],
+    ['rhone-alpes', 'Rhone-Alpes']
+];
+
+class RegionalPack {
+    constructor(dir, open, regions) {
+        this.open = open || LimitPack.open;
+        this.maps = (regions || REGIONS).map((region) => {
+            const file = path.join(dir, region[0] + '.pack');
+            const p = this.open(file);
+            try {
+                if (p.meta.region !== region[1] + ' (explicit limits only)' || !p.count) throw new Error('Invalid map: ' + file);
+                const b = p.meta.bbox, lo = merc(b[0], b[1]), hi = merc(b[2], b[3]);
+                return { file, label: region[1], meta: p.meta, bounds: [lo[0], lo[1], hi[0], hi[1]], pack: null };
+            } finally { p.close(); }
+        });
+        this.meta = { region: this.maps.map((m) => m.label).join(', ') };
+        this.cameras = { n: 0, x: [], y: [], dir: [], ms: [] };
+    }
+    _covers(m, x, y, margin) {
+        const b = m.bounds, r = margin || 0;
+        return x >= b[0]-r && x <= b[2]+r && y >= b[1]-r && y <= b[3]+r;
+    }
+    covers(x,y,r) { return this.maps.some((m) => this._covers(m,x,y,r)); }
+    _get(i) {
+        const m = this.maps[i];
+        if (!m) throw new Error('Unknown map index');
+        if (!m.pack) m.pack = this.open(m.file);
+        return m.pack;
+    }
+    _close(m) { if (m.pack) { m.pack.close(); m.pack = null; } }
+    close() { this.maps.forEach((m) => this._close(m)); }
+    near(x,y,r) {
+        const ids = [];
+        this.maps.forEach((m,i) => {
+            if (!this._covers(m,x,y,r)) { this._close(m); return; }
+            const p = this._get(i);
+            p.near(x,y,r).forEach((id) => ids.push(i*STRIDE+id));
+        });
+        return ids;
+    }
+    piece(id) {
+        const i = Math.floor(id/STRIDE);
+        const p = this._get(i).piece(id%STRIDE);
+        p.id = id;
+        return p;
+    }
+    points(id,piece) {
+        return this._get(Math.floor(id/STRIDE)).points(id%STRIDE,piece);
+    }
+    regionOf(id) {
+        const m = this.maps[Math.floor(id/STRIDE)];
+        return m ? m.label : null;
+    }
+    describe() { return this.meta.region; }
+}
+module.exports = { RegionalPack, REGIONS };
