@@ -31,7 +31,12 @@ const { Fixes } = require('./fixes');
 const { unmerc } = require('./limitpack');
 
 const APP_ID = 'speed_limit';
-const PACK = path.join(__dirname, 'georgia.pack');
+const PACK = path.join(__dirname, 'alsace.pack');
+function openRegionalPack() {
+    const p = LimitPack.open(PACK);
+    if (p.meta.region !== 'Alsace (explicit limits only)') { p.close(); throw new Error('Unexpected map region'); }
+    return p;
+}
 const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
@@ -49,13 +54,13 @@ class Engine {
         this.matcher = null;
         this.meta = null;               // the map's META (its date, for the page), read once
         this.packError = '';
-        try { const p = LimitPack.open(PACK); this.meta = p.meta; this.log.info('map: ' + p.describe()); p.close(); } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); }
+        try { const p = openRegionalPack(); this.meta = p.meta; this.log.info('map: ' + p.describe()); p.close(); } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); }
         this.fixes = new Fixes(path.join(bg.dataDir || '.', 'corrections.json'), this.log);
         if (this.fixes.count) this.log.info('corrections: ' + this.fixes.count + (this.fixes.count === 1 ? ' road' : ' roads'));
         this.drive = { key: '', minute: 0, n: 0 };   // the drive log's last line and its lines this minute
         this.position = new Position(this.signals, this.log);
         this.outputs = new Outputs(APP_ID, this.log, this.settings);
-        this.demoOn = this.settings.get('demo') === 'on';   // the PC's emulator and preview; never set in a car
+        this.demoOn = false;   // the PC's emulator and preview; never set in a car
         this.demo = null;
         this.condition = undefined;
         this.carOn = undefined;         // from the power state; undefined: not known (then it runs)
@@ -79,8 +84,7 @@ class Engine {
     }
 
     defaults() {
-        const s = this.settings, n = (k, d) => Number(s.get(k)) || d;
-        return { living: n('defLiving', 20), urban: n('defUrban', 60), rural: n('defRural', 90), motorway: n('defMotorway', 110) };
+        return { explicitOnly: true };
     }
 
     async start() {
@@ -101,7 +105,7 @@ class Engine {
     enabled() { return this.settings.get('show') !== 'off'; }
 
     /** Run while shown somewhere and the car is on (or its state is not known). */
-    _evaluate() { if (!this.bootTimer) this._setActive(this.enabled() && this.carOn !== false && !this.packError); }
+    _evaluate() { if (!this.bootTimer) this._setActive(this.enabled() && this.carOn === true && !this.packError); }
 
     _condition(c) {
         if (c === undefined || c === this.condition) return;
@@ -117,7 +121,7 @@ class Engine {
         if (on) {
             this.log.info('on: matching');
             try {
-                this.pack = LimitPack.open(PACK);
+                this.pack = openRegionalPack();
                 this.matcher = new Matcher(this.pack, { defaults: this.defaults(), fixes: this.fixes });
                 this.cams = new Cameras(this.pack.cameras);
                 if (this.demoOn) this.demo = new DemoDrive(this.pack, { way: this.settings.get('demoWay'), speed: this.settings.get('demoSpeed') });
@@ -151,9 +155,9 @@ class Engine {
         if (!this.demo) { this.position.poll(now); this.outputs.tick(now); } else this.outputs.tick(now);
         this.fix = this.demo ? this.demo.fix(now) : this.position.fix(now);
         this.speed = this.demo ? this.demo.speedKmh(now) : this.position.speedKmh(now);
-        if (!this._still()) this.res = this.matcher.update(this.fix, now);
+        this.res = this.matcher.update(this.fix, now);
         // a speed camera ahead (setting "cameras"): a few multiplications per camera near the car
-        this.camera = this.cams && this.settings.get('cameras') !== 'off' ? this.cams.update(this.fix, this.matcher.heading, now) : null;
+        this.camera = null;
         this._decide(now);
         this.outputs.update(this.view, now);
         if (this.settings.get('driveLog') !== false) this._driveLog(now);
@@ -213,7 +217,7 @@ class Engine {
         if (!list.length) return;
         const { limitOf } = require('./matcher'), { merc, groundScale } = require('./limitpack');
         let pack = this.pack, opened = false;
-        try { if (!pack) { pack = LimitPack.open(PACK); opened = true; } } catch (e) { pack = null; }
+        try { if (!pack) { pack = openRegionalPack(); opened = true; } } catch (e) { pack = null; }
         const d = this.defaults(), lim = (L) => (L.limit || 0) + (L.inferred ? 'd' : '');
         list.forEach((r) => {
             let map = '-', ow = '-';
@@ -250,11 +254,9 @@ class Engine {
         // send its pixels) again and again
         const wasOver = !!(this.view && this.view.over);
         const over = (lim) => thr > 0 && this.speed !== null && lim > 0 && this.speed > lim + thr - (wasOver ? 2 : 0);
-        if (r && r.limit && !(r.inferred && s.get('untagged') === 'hide')) {
+        if (r && this.fix && r.state === 'match' && r.limit && !r.inferred && !r.variable && !r.corrected) {
             this.view = { limit: r.limit, inferred: r.inferred, over: over(r.limit), corrected: !!r.corrected };
             this.viewAt = now;
-        } else if (this.view && this.view.limit && now - this.viewAt < VIEW_HOLD_MS) {
-            this.view = { limit: this.view.limit, inferred: this.view.inferred, over: over(this.view.limit), corrected: this.view.corrected };
         } else if (s.get('noLimit') === 'dashes') {
             this.view = { limit: null, unknown: true, inferred: false, over: false };     // "---", as BMW's own
         } else this.view = null;

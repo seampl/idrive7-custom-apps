@@ -64,6 +64,7 @@ F_ONEWAY, F_TUNNEL, F_LINK, F_ROUNDABOUT, F_URBAN, F_BRIDGE, F_MINOR = 1, 2, 4, 
 SRC_NONE, SRC_NUM, SRC_ZONE, SRC_VAR = 0, 1, 2, 3
 CARDINAL = {'N': 0, 'NNE': 22, 'NE': 45, 'ENE': 67, 'E': 90, 'ESE': 112, 'SE': 135, 'SSE': 157, 'S': 180, 'SSW': 202,
             'SW': 225, 'WSW': 247, 'W': 270, 'WNW': 292, 'NW': 315, 'NNW': 337}
+EXPLICIT_ONLY = False
 ZONES = {'urban': 60, 'rural': 90, 'motorway': 110, 'living_street': 20, 'walk': 20, 'pedestrian': 20}
 URBAN_LANDUSE = ('residential', 'commercial', 'retail', 'industrial', 'garages', 'construction', 'education')
 PLACE_RADIUS = {'city': 3000, 'town': 1500, 'village': 600, 'suburb': 700, 'quarter': 400, 'neighbourhood': 300,
@@ -352,6 +353,11 @@ def parse_limit(v):
     """(km/h, source) of a maxspeed value; (0, SRC_NONE) if it says nothing usable."""
     if not v:
         return 0, SRC_NONE
+    if EXPLICIT_ONLY:
+        v = v.strip()
+        if not v.isascii() or not v.isdecimal() or not 5 <= int(v) <= 250:
+            return 0, SRC_VAR if v.lower() in ('signals', 'variable') else SRC_NONE
+        return int(v), SRC_NUM
     v = v.split(';')[0].strip()
     lv = v.lower()
     if lv in ('signals', 'variable'):
@@ -381,6 +387,13 @@ def parse_limit(v):
 
 def limits(t):
     """(limF, srcF, limB, srcB) along and against the way's own direction."""
+    if EXPLICIT_ONLY:
+        if any(k.startswith('maxspeed') and ('conditional' in k or 'variable' in k) for k in t):
+            return 0, SRC_VAR, 0, SRC_VAR
+        def direction(k):
+            return parse_limit(t[k]) if k in t else parse_limit(t.get('maxspeed'))
+        f, b = direction('maxspeed:forward'), direction('maxspeed:backward')
+        return f[0], f[1], b[0], b[1]
     base = parse_limit(t.get('maxspeed'))
     if base[1] == SRC_NONE:
         for k in ('maxspeed:type', 'source:maxspeed', 'zone:maxspeed'):
@@ -745,6 +758,8 @@ def main(argv=None):
     ap.add_argument('-o', '--out', required=True)
     ap.add_argument('--region', default='Georgia')
     a = ap.parse_args(argv)
+    global EXPLICIT_ONLY
+    EXPLICIT_ONLY = a.region == 'Alsace (explicit limits only)'
     log = lambda s: print(s, flush=True)
     t0 = time.time()
     log('reading ' + a.pbf)

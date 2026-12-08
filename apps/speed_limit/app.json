@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
-  "title": "Speed Limit",
-  "description": "The speed limit of the road you're on, on the cluster's map and the head-up display, from an offline OpenStreetMap map of Georgia. Read-only.",
-  "version": "1.0.13",
+  "title": "Speed Limit Alsace (test)",
+  "description": "Offline OpenStreetMap explicit numeric limits in Alsace only. Experimental, informational; no inferred limits.",
+  "version": "1.0.14",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -283,7 +283,7 @@
       "key": "show",
       "label": "Show on",
       "type": "choice",
-      "default": "both",
+      "default": "off",
       "options": [
         [
           "cluster",
@@ -308,7 +308,7 @@
       "key": "overspeed",
       "label": "Red sign over the limit",
       "type": "choice",
-      "default": "10",
+      "default": "0",
       "options": [
         [
           "0",
@@ -337,7 +337,7 @@
       "key": "noLimit",
       "label": "When there's no limit",
       "type": "choice",
-      "default": "nothing",
+      "default": "dashes",
       "options": [
         [
           "nothing",
@@ -354,7 +354,7 @@
       "key": "cameras",
       "label": "Speed cameras",
       "type": "choice",
-      "default": "warn",
+      "default": "off",
       "options": [
         [
           "warn",
@@ -371,7 +371,7 @@
       "key": "driveLog",
       "label": "Drive log",
       "type": "bool",
-      "default": true,
+      "default": false,
       "hidden": true
     },
     {
@@ -456,7 +456,7 @@
       "key": "untagged",
       "label": "Roads without a limit on the map",
       "type": "choice",
-      "default": "show",
+      "default": "hide",
       "options": [
         [
           "show",
