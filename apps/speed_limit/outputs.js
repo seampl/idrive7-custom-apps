@@ -118,19 +118,20 @@ class Outputs {
             // the pixels only when the picture changes (limit, size, default, over, the camera's distance step): not
             // on every tick
             const key = [this.view.limit, w.size, !!this.view.inferred, !!this.view.over, cam].join(':');
+            const scale = t === 'hud' ? 1 : 2;
             const sign = L && L.size === w.size && L.W === w.W && L.key === key ? null
-                : drawSign(this.view.limit, { size: w.size, inferred: this.view.inferred, over: this.view.over, camera: cam, pillLeft: !!TARGETS[t].pillLeft });
+                : drawSign(this.view.limit, { size: w.size * scale, inferred: this.view.inferred, over: this.view.over, camera: cam, pillLeft: !!TARGETS[t].pillLeft });
             if (L && (L.size !== w.size || L.W !== w.W)) { cr.drop(L.ref); L = null; }      // (a camera came or went)
             const yld = t === 'hud' && this.settings.get('hudKeep') ? 0 : 1;
             if (!L) {
-                const ref = cr.image({ target: t, class: 'overlay', z: t === 'panel' ? 41 : 20, ...(t === 'panel' ? { contend: 0 } : {}), x: w.x, y: w.y, w: w.W, h: w.size, iw: w.W, ih: w.size, fps: 4, visible: 1, yield: yld });
+                const ref = cr.image({ target: t, class: 'overlay', z: t === 'panel' ? 41 : 20, ...(t === 'panel' ? { contend: 0 } : {}), x: w.x, y: w.y, w: w.W, h: w.size, iw: sign.w, ih: sign.h, fps: 4, visible: 1, yield: yld });
                 L = this.layers[t] = { ref, size: w.size, W: w.W, x: w.x, y: w.y, key: '', visible: true, yld };
             } else {
                 if (L.x !== w.x || L.y !== w.y) { cr.set(L.ref, { x: w.x, y: w.y }); L.x = w.x; L.y = w.y; }
                 if (L.yld !== yld) { cr.set(L.ref, { yield: yld }); L.yld = yld; }
                 if (!L.visible) { cr.set(L.ref, { visible: 1 }); L.visible = true; }
             }
-            if (sign && L.key !== sign.key) { cr.pixels(L.ref, sign.px); L.key = sign.key; }
+            if (sign && L.key !== key) { cr.pixels(L.ref, sign.px); L.key = key; }
         });
     }
 
