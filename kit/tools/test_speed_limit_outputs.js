@@ -93,7 +93,7 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
     out.tick(Date.now());
     await wait(200);
     const map = ops('layer').filter((m) => m.target === 'map');
-    check(map.length === 1 && map[0].w === 110 && out.diag().mapBusyBy === 'robertn_waze_cluster', 'map layer once robertn_waze_cluster shows the map');
+    check(map.length === 1 && map[0].w === 110 && map[0].iw === 220 && map[0].ih === 220 && out.diag().mapBusyBy === 'robertn_waze_cluster', 'map layer once robertn_waze_cluster shows the map');
 
     // over the limit: new pixels (red sign)
     const f0 = got.filter((g) => g.t === 'F').length;
@@ -136,7 +136,7 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
     out.tick(Date.now() + 20000);
     await wait(200);
     const panel = ops('layer').filter(m => m.target === 'panel').slice(-1)[0];
-    check(panel && panel.z === 41 && panel.contend === 0 && out.diag().mapTarget === 'panel', 'FullView panel overlay is non-contending');
+    check(panel && panel.iw === panel.w * 2 && panel.ih === panel.h * 2 && panel.z === 41 && panel.contend === 0 && out.diag().mapTarget === 'panel', 'FullView panel overlay is non-contending');
     statusText = 'layer 4 video of waze-on-cluster on panel, content z 0: stalled\nlayer 8 image of id7_cockpit_plus on panel, overlay z 12: shown\n';
     out.tick(Date.now() + 40000);
     await wait(200);
