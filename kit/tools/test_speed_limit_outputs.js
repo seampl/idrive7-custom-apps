@@ -131,6 +131,16 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
     // never the panel (the whole-cluster slot BMW's trip and board computer content uses)
     check(!ops('layer').some((m) => m.target === 'panel'), 'nothing on the panel target (BMW\'s trip info keeps its slot)');
 
+    // Cockpit+ hosts the Waze video on panel, not on map.
+    statusText = 'layer 4 video of waze-on-cluster on panel, content z 0: shown\n';
+    out.tick(Date.now() + 20000);
+    await wait(200);
+    const panel = ops('layer').filter(m => m.target === 'panel').slice(-1)[0];
+    check(panel && panel.z === 41 && panel.contend === 0 && out.diag().mapTarget === 'panel', 'FullView panel overlay is non-contending');
+    statusText = 'layer 4 video of waze-on-cluster on panel, content z 0: stalled\nlayer 8 image of id7_cockpit_plus on panel, overlay z 12: shown\n';
+    out.tick(Date.now() + 40000);
+    await wait(200);
+    check(panel && ops('set').some(m => m.ref === panel.ref && m.visible === 0), 'FullView sign hides when map disappears');
     // a speed camera ahead: the pill joined to the sign, a wider picture; resent only when the distance step changes
     settings.v.show = 'both';
     out.update({ limit: 60, inferred: false, over: false, camera: '350 m' }, Date.now());

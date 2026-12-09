@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline Alsace fallback. Configure the key using your private phone hotspot. Open manually after startup.",
-  "version": "1.0.22",
+  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Configure the key using your private phone hotspot. Open manually after startup.",
+  "version": "1.0.23",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",

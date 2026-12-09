@@ -28,6 +28,7 @@ const TARGETS = {
     // the bottom of the phone map, left of the car's arrow (bottom centre): the area narrows towards the bottom
     // between the dials, and its corners sit behind them
     map: { w: 1088, h: 480, cx: 400, cy: 405, size: 'clusterSize', x: 'clusterX', y: 'clusterY', def: 110, pillLeft: true },
+    panel: { w: 1920, h: 720, cx: 560, cy: 550, size: 'clusterSize', x: 'clusterX', y: 'clusterY', def: 110, pillLeft: true },
 };
 const LAYER_RX = /^layer \d+ (\S+) of (.+) on (\w+), (\w+) z -?\d+[^:]*: (\w+)/;
 const STATUS_MS = 3000;          // while the sign is on the cluster's map: notice soon that the phone map went
@@ -44,6 +45,7 @@ class Outputs {
         this.layers = {};           // hud | map -> { ref, size, x, y, key, visible, yld }
         this.mapBusy = false;       // another app shows a picture on the map target
         this.mapBusyBy = '';
+        this.mapTarget = 'map';
         this.lastStatus = 0;
         this.statusAt = 0;
         this.targets = {};          // target -> { state, holder, reason }
@@ -55,13 +57,13 @@ class Outputs {
     start() {
         if (this.cr) return this;
         const cr = this.cr = new ClusterRender(this.appId, this.log, this.crOpts).start();
-        cr.on('ready', () => { this.layers = {}; this._apply(Date.now()); });
-        cr.on('down', () => { this.layers = {}; });
+        cr.on('ready', () => { this.mapBusy = false; this.lastStatus = 0; this._apply(Date.now()); });
+        cr.on('down', () => { Object.keys(this.layers).forEach(k => cr.drop(this.layers[k].ref)); this.layers = {}; this.mapBusy = false; this.lastStatus = 0; });
         cr.on('status', (text) => this._status(text));
         cr.on('target', (m) => {
             const was = this.targets[m.target];
             this.targets[m.target] = { state: m.state, holder: m.holder || '', reason: m.reason || '' };
-            if (m.target === 'map' && (!was || was.state !== m.state)) this.lastStatus = 0;     // the map changed: ask now
+            if ((m.target === 'map' || m.target === 'panel') && (!was || was.state !== m.state)) this.lastStatus = 0;     // the map changed: ask now
         });
         cr.on('layer', (m) => { this.layerStates[m.ref] = m.state + (m.reason ? ' (' + m.reason + ')' : ''); });
         cr.on('refused', (m) => { this.refused = (m.op || '') + ': ' + (m.reason || ''); this.log.warn('cluster-render refused ' + this.refused); });
@@ -93,7 +95,7 @@ class Outputs {
     _wanted(t) {
         const show = this.settings.get('show');
         if (t === 'hud') return show === 'hud' || show === 'both';
-        return (show === 'cluster' || show === 'both') && this.mapBusy;
+        return (show === 'cluster' || show === 'both') && this.mapBusy && t === this.mapTarget;
     }
 
     /** Show this (or nothing). */
@@ -105,7 +107,7 @@ class Outputs {
     _apply() {
         const cr = this.cr;
         if (!cr || !cr.ready) return;
-        ['hud', 'map'].forEach((t) => {
+        ['hud', 'map', 'panel'].forEach((t) => {
             let L = this.layers[t];
             const show = !!(this.view && (this.view.limit || this.view.unknown) && this._wanted(t));
             if (!show) {
@@ -121,7 +123,7 @@ class Outputs {
             if (L && (L.size !== w.size || L.W !== w.W)) { cr.drop(L.ref); L = null; }      // (a camera came or went)
             const yld = t === 'hud' && this.settings.get('hudKeep') ? 0 : 1;
             if (!L) {
-                const ref = cr.image({ target: t, class: 'overlay', z: 20, x: w.x, y: w.y, w: w.W, h: w.size, iw: w.W, ih: w.size, fps: 4, visible: 1, yield: yld });
+                const ref = cr.image({ target: t, class: 'overlay', z: t === 'panel' ? 41 : 20, ...(t === 'panel' ? { contend: 0 } : {}), x: w.x, y: w.y, w: w.W, h: w.size, iw: w.W, ih: w.size, fps: 4, visible: 1, yield: yld });
                 L = this.layers[t] = { ref, size: w.size, W: w.W, x: w.x, y: w.y, key: '', visible: true, yld };
             } else {
                 if (L.x !== w.x || L.y !== w.y) { cr.set(L.ref, { x: w.x, y: w.y }); L.x = w.x; L.y = w.y; }
@@ -148,15 +150,18 @@ class Outputs {
 
     _status(text) {
         this.statusAt = Date.now();
-        let busy = false, by = '';
+        let busy = false, by = '', target = 'map';
         String(text || '').split('\n').forEach((line) => {
             const m = LAYER_RX.exec(line.trim());
-            if (!m || m[2] === this.appId || m[3] !== 'map') return;
-            if (m[5] === 'shown' && m[1] !== 'effect' && m[1] !== 'mesh') { busy = true; by = m[2]; }
+            if (!m || m[2] === this.appId || m[5] !== 'shown') return;
+            if (m[3] === 'panel' && m[1] === 'video' && /^(waze-on-cluster|robertn_waze_cluster)$/.test(m[2])) {
+                busy = true; by = m[2]; target = 'panel';
+            } else if (target !== 'panel' && m[3] === 'map' && m[1] !== 'effect' && m[1] !== 'mesh') { busy = true; by = m[2]; }
         });
         if (busy !== this.mapBusy) this.log.info('cluster map ' + (busy ? 'shown by ' + by : 'not shown') + ': the sign ' + (busy ? 'joins it' : 'leaves it'));
         this.mapBusy = busy;
         this.mapBusyBy = by;
+        this.mapTarget = target;
         this._apply(Date.now());
     }
 
@@ -165,7 +170,7 @@ class Outputs {
         const st = (t) => (L[t] ? (L[t].visible ? this.layerStates[L[t].ref] || 'sent' : 'hidden') : 'none');
         return {
             connected: !!(cr && cr.ready), unsupported: cr ? cr.unsupported : '', targetsOffered: cr ? cr.targets : '',
-            hud: st('hud'), map: st('map'), cluster: st('map'), mapBusy: this.mapBusy, mapBusyBy: this.mapBusyBy, targets: this.targets, refused: this.refused,
+            hud: st('hud'), map: st('map'), cluster: st(this.mapTarget), panel: st('panel'), mapTarget: this.mapTarget, mapBusy: this.mapBusy, mapBusyBy: this.mapBusyBy, targets: this.targets, refused: this.refused,
         };
     }
 }
