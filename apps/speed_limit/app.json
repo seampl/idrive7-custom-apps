@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Configure the key using your private phone hotspot. Open manually after startup.",
-  "version": "1.0.23",
+  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Secure one-time phone pairing via QR. Open manually after startup.",
+  "version": "1.0.24",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -111,7 +111,7 @@
         [
           "button",
           "SL_TT_CONFIG",
-          "Configure via phone"
+          "Configure via phone (QR)"
         ],
         [
           "text",
@@ -121,12 +121,12 @@
         [
           "text",
           "SL_TT_CODE",
-          "Pairing: private hotspot only"
+          "Secure QR pairing - internet required"
         ],
         [
           "button",
           "SL_TT_CANCEL",
-          "Close phone access"
+          "Cancel pairing"
         ],
         [
           "button",
@@ -269,6 +269,22 @@
           "text",
           "SL_MAP",
           ""
+        ]
+      ]
+    },
+    {
+      "name": "SL_PAIR",
+      "kind": "canvas",
+      "title": "TomTom pairing",
+      "graphic": "SL_PAIR_GFX",
+      "buttons": [
+        [
+          "SL_PAIR_RETRY",
+          "Retry"
+        ],
+        [
+          "SL_PAIR_BACK",
+          "Back"
         ]
       ]
     }

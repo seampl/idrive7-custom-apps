@@ -1,56 +1,99 @@
 'use strict';
-const http=require('http');
-const crypto=require('crypto');
-const net=require('net');
-const querystring=require('querystring');
-const {validKey}=require('./tomtom');
+const crypto = require('crypto');
+const { validKey } = require('./tomtom');
 
-function privateIp(ip) {
-    return net.isIP(ip)===4 && (/^10\./.test(ip)||/^192\.168\./.test(ip)||/^172\.(1[6-9]|2\d|3[01])\./.test(ip));
-}
+const PAGE = 'https://hexlay.github.io/idrive7-custom-apps/copilot.html';
+const PREFIX = 'bmw_copilot_';
+const TTL = 180000;
+
 class PhonePair {
-    constructor(save, changed, parked) {this.save=save;this.changed=changed;this.parked=parked;this.server=null;this.timer=null;this.status='Closed';this.sockets=[];}
-    close(status) {
-        const s=this.server;this.server=null;clearTimeout(this.timer);this.timer=null;
-        if(s){try{s.close();}catch(e){}}
-        this.sockets.forEach(x=>x.destroy());this.sockets=[];
-        this.status=status||'Closed';this.changed();
+    constructor(save, changed, parked, log, deps) {
+        this.save = save;
+        this.changed = changed;
+        this.parked = parked;
+        this.log = log || { info() {}, warn() {} };
+        this.deps = deps || null;
+        this.active = false;
+        this.status = 'Closed';
+        this.url = '';
+        this.stream = null;
+        this.timer = null;
+        this.session = null;
     }
-    open(ip) {
+
+    close(status) {
+        this.active = false;
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        if (this.stream) this.stream.stop();
+        this.stream = null;
+        this.session = null;
+        this.url = '';
+        this.status = status || 'Closed';
+        this.changed();
+    }
+
+    open() {
         this.close();
-        if(!this.parked()){this.status='Stop car first';this.changed();return;}
-        if(!privateIp(ip)){this.status='Connect private phone hotspot';this.changed();return;}
-        const code=crypto.randomBytes(6).toString('hex');
-        let failures=0;
-        const server=http.createServer((req,res)=>{
-            const send=(status,html)=>{res.writeHead(status,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Connection':'close'});res.end(html);};
-            if(this.server!==server || !this.parked() || req.headers.host!==ip+':8471' || req.url!=='/'){send(403,'Unavailable');return;}
-            if(req.method==='GET'){
-                send(200,'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><h1>Speed Limit - TomTom</h1><p>Use your private hotspot only. Enter the pairing code shown in the car.</p><form method="post"><p><label>Pairing code <input name="code" required autocomplete="off"></label></p><p><label>API key <input type="password" name="key" required autocomplete="off"></label></p><button>Save API key</button></form>');return;
-            }
-            if(req.method!=='POST' || !/^application\/x-www-form-urlencoded(?:;|$)/.test(req.headers['content-type']||'')){send(405,'Unsupported request');return;}
-            let body='',size=0;
-            req.on('error',()=>{});
-            req.on('data',buf=>{size+=buf.length;if(size>1024){req.destroy();return;}body+=buf.toString('utf8');});
-            req.on('end',()=>{
-                if(this.server!==server || !this.parked()){send(403,'Unavailable');return;}
-                const f=querystring.parse(body), key=typeof f.key==='string'?f.key.trim():'';
-                if(f.code!==code || !validKey(key)){
-                    failures++;send(403,'Invalid pairing code or key. Go back and try again.');
-                    if(failures>=5)res.on('finish',()=>this.close('Too many attempts'));
-                    return;
-                }
-                try{this.save(key);}catch(e){send(500,'Could not save key');return;}
-                res.on('finish',()=>this.close('Key saved'));
-                send(200,'<h1>API key saved</h1><p>Return to the car.</p>');
+        if (!this.parked()) {
+            this.status = 'Stop car first (speed must be available)';
+            this.changed();
+            return false;
+        }
+        try {
+            const deps = this.deps || {
+                link: require('./kit/link_crypto'),
+                RelayStream: require('./kit/relay_stream').RelayStream,
+                tls: require('./kit/tls_dates')
+            };
+            const session = {
+                channel: PREFIX + crypto.randomBytes(12).toString('hex'),
+                secret: crypto.randomBytes(32).toString('hex'),
+                fresh: new deps.link.Freshness()
+            };
+            this.session = session;
+            this.active = true;
+            this.url = PAGE + '?channel=' + session.channel + '#k=' + session.secret;
+            this.status = 'Scan QR, then Custom API';
+            this.stream = new deps.RelayStream({ get: deps.tls && deps.tls.get, log: this.log });
+            this.stream.start(session.channel, 'all', item => {
+                if (!this.active || this.session !== session) return;
+                if (!this.parked()) { this.close('Car moving or speed unknown'); return; }
+                if (!item || typeof item.message !== 'string' || item.message.length > 8192) return;
+                let wire;
+                try { wire = JSON.parse(item.message); } catch (e) { return; }
+                if (!wire || wire.type !== 'copilot_encrypted') return;
+                const msg = deps.link.openFromPhone(session.secret, wire);
+                if (!msg || !session.fresh.accept(msg, wire, item.time)) return;
+                if (msg.mode !== 'custom_api' || !validKey(msg.apiKey)) return;
+                try { this.save(msg.apiKey); }
+                catch (e) { this.status = 'Could not save API key'; this.changed(); return; }
+                this._ack(deps, session);
+                this.close('Key saved - TomTom + OSM');
             });
-        });
-        this.server=server;
-        server.on('connection',s=>{this.sockets.push(s);s.setTimeout(5000,()=>s.destroy());s.on('close',()=>{this.sockets=this.sockets.filter(x=>x!==s);});});
-        server.on('error',()=>{if(this.server===server)this.close('Cannot open phone port');});
-        server.listen(8471,ip,()=>{if(this.server!==server)return;this.status='http://'+ip+':8471';this.code=code;this.changed();});
-        this.status='Opening phone access';this.code=null;this.changed();
-        this.timer=setTimeout(()=>{if(this.server===server)this.close('Pairing expired');},120000);
+            this.timer = setTimeout(() => {
+                if (this.session === session) this.close('Pairing expired');
+            }, TTL);
+            if (this.timer.unref) this.timer.unref();
+            this.changed();
+            return true;
+        } catch (e) {
+            this.close('Could not start secure pairing');
+            return false;
+        }
+    }
+
+    _ack(deps, session) {
+        if (!deps.tls) return;
+        try {
+            const wire = deps.link.sealForPhone(session.secret, 'copilot_car', { type: 'pair_ack' });
+            const req = deps.tls.request({ hostname: 'ntfy.sh', port: 443, path: '/' + session.channel, method: 'POST', timeout: 5000,
+                headers: { 'Content-Type': 'application/json' } }, res => res.resume());
+            req.on('error', () => {});
+            req.on('timeout', () => req.destroy());
+            req.end(JSON.stringify(wire));
+        } catch (e) {}
     }
 }
-module.exports={PhonePair,privateIp};
+
+module.exports = { PhonePair, PAGE };

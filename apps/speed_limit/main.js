@@ -39,7 +39,6 @@ const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to 
 const { canHold } = require('./stationary_hold');
 const { TomTom } = require('./tomtom');
 const { PhonePair } = require('./phone_pair');
-const uplink = require('./kit/uplink');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
 const DRIVE_LOG_PER_MIN = 40;   // the drive log's most lines a minute (a road that flips back and forth)
 
@@ -60,7 +59,7 @@ class Engine {
         this.drive = { key: '', minute: 0, n: 0 };   // the drive log's last line and its lines this minute
         this.position = new Position(this.signals, this.log);
         this.tomtom = new TomTom(bg.dataDir || '.');
-        this.pair = new PhonePair(key => { this.tomtom.save(key); this.settings.set('dataSource','hybrid'); }, () => this._changed(), () => this.active && this.position.speedKmh(Date.now()) !== null && this.position.speedKmh(Date.now()) < 2);
+        this.pair = new PhonePair(key => { this.tomtom.save(key); this.settings.set('dataSource','hybrid'); }, () => this._changed(), () => this.active && this.position.speedKmh(Date.now()) !== null && this.position.speedKmh(Date.now()) < 2, this.log);
         this.outputs = new Outputs(APP_ID, this.log, this.settings);
         this.demoOn = false;   // the PC's emulator and preview; never set in a car
         this.demo = null;
@@ -142,7 +141,7 @@ class Engine {
             clearTimeout(this.timer); this.timer = null;
             this.position.stop().catch(() => {});
             this.tomtom.stop();
-            if (this.pair.server) this.pair.close();
+            if (this.pair.active) this.pair.close();
             this.outputs.stop();
             if (this.pack) this.pack.close();
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
@@ -183,7 +182,7 @@ class Engine {
             this.pack.close();
             this.log.warn('regional map: ' + String(e.message || e));
         }
-        if (this.pair.server && !this.pair.parked()) this.pair.close('Car moving or speed unknown');
+        if (this.pair.active && !this.pair.parked()) this.pair.close('Car moving or speed unknown');
         if (!this.demo && this.settings.get('dataSource') !== 'osm') this.tomtom.tick(this.fix,this.speed,this.res && this.res.state === 'match' ? this.res.way : 0,now);
         this.camera = null;
         if (this.settings.get('cameras') === 'warn' && this.fix && this.region && this.res && this.res.state === 'match' && this.matcher.heading != null) {
@@ -461,7 +460,7 @@ mgu.run({
             once('ttStatus',status,()=>ui.text('SL_TT_STATUS',status));
             const keyStatus='API key: '+(engine.tomtom.key?'Configured':'Not configured');
             once('ttKey',keyStatus,()=>ui.text('SL_TT_KEY',keyStatus));
-            const pairStatus=engine.pair.status, pairCode=engine.pair.server&&engine.pair.code?'Code: '+engine.pair.code:'Pairing: private hotspot only';
+            const pairStatus=engine.pair.status, pairCode='Secure QR pairing - internet required';
             once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
             once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
             const gps=engine.fix?'GPS: '+engine.fix.source+' / '+Math.round(engine.fix.age/1000)+' s old':'GPS: no fresh position';
@@ -479,9 +478,8 @@ mgu.run({
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });
         ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
         ui.onClick('SL_TT_CONFIG',()=>{
-            const lease=uplink.getLease();
-            engine.pair.open(lease&&lease.ip);
-            render();
+            if (!engine.pair.parked()) { engine.pair.status='Stop car first (speed must be available)'; render(); return; }
+            ui.open('SL_PAIR');
         });
         ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
         ui.onClick('SL_TT_TEST',()=>{
@@ -516,11 +514,46 @@ mgu.run({
             if (timer || !ui.isVisible('MAIN')) return;
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
-        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if(name==='MAIN' && engine.pair.server) engine.pair.close(); });
+        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if(name==='SL_PAIR' && engine.pair.active) engine.pair.close(); });
+        setupPairScreen(ctx, engine);
         render();
 
     },
 });
+
+function setupPairScreen(ctx, engine) {
+    const { ui } = ctx;
+    const { Canvas } = require('./kit/canvas');
+    const qr = require('./qr');
+    let last = '', png = null;
+    ui.onVisible((name, visible) => {
+        if (name !== 'SL_PAIR') return;
+        if (visible) { last = ''; png = null; engine.pair.open(); }
+        else if (engine.pair.active) engine.pair.close();
+    });
+    ui.onClick('SL_PAIR_BACK', () => { if (engine.pair.active) engine.pair.close(); ui.close('SL_PAIR'); });
+    ui.onClick('SL_PAIR_RETRY', () => engine.pair.open());
+    ctx.loop('SL_PAIR', 2, () => {
+        const p = engine.pair, key = p.url + '|' + p.status;
+        if (key !== last || !png) {
+            const cv = new Canvas(1600, 520);
+            cv.clear('#10151b');
+            const lines = p.url ? ['Scan with your phone camera.', 'Select Custom API, paste the TomTom key.', 'Any provider label is ignored by Speed Limit.', 'This is a one-time encrypted session.'] : [p.status, 'Use Retry while parked or Back to return.'];
+            if (p.url) {
+                const q = qr.encode(Buffer.from(p.url, 'utf8'), { ecl: 'M' });
+                const n = q.size + 8, k = Math.floor(480 / n), size = k * n, ox = 32, oy = Math.floor((520-size)/2);
+                cv.fillRect(ox, oy, size, size, '#ffffff');
+                for (let y=0;y<q.size;y++) for(let x=0;x<q.size;x++) if(q.get(x,y)) cv.fillRect(ox+(x+4)*k,oy+(y+4)*k,k,k,'#000000');
+            }
+            const x = p.url ? 550 : 70;
+            cv.text('TomTom API key', x, 95, 48, '#ffffff', { font:'bold', literal:true });
+            lines.forEach((line,i)=>cv.text(line,x,175+i*52,31,'#d7e1ed',{literal:true}));
+            if (p.url) cv.text('Keep this screen open. Expires in 3 minutes.',x,430,27,'#91a7be',{literal:true});
+            png = cv.png(); last = key;
+        }
+        return ui.image('SL_PAIR_GFX', png);
+    });
+}
 
 /* ---------- the QR screen: the app's log as codes to photograph (qrlog.js), for a report without SSH ----------
  * Made when it opens (the log read, compressed and cut into codes; a report line written first: version, map,

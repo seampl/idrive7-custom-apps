@@ -90,6 +90,31 @@ assert(!tt.reusable(reply,gps,30,1,14000));
 assert(!tt.reusable(reply,null,0,1,6000));
 assert(tt.validKey('test_key_123456789'));
 assert(!tt.validKey('bad key'));
-assert(pair.privateIp('172.20.10.10'));
-assert(!pair.privateIp('8.8.8.8'));
+const crypto = require('crypto');
+const link = require('../runtime/link_crypto');
+let saved = null, parked = true, receiver = null, streamStopped = false;
+class FakeRelay {
+    start(channel, since, cb) { assert(channel.startsWith('bmw_copilot_')); receiver = cb; }
+    stop() { streamStopped = true; }
+}
+const pp = new pair.PhonePair(k => { saved=k; }, () => {}, () => parked, null, { link, RelayStream: FakeRelay });
+assert(pp.open());
+const first = pp.url;
+const secret = Buffer.from(first.split('#k=')[1], 'hex');
+function phoneMessage(obj) {
+    const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', secret, iv);
+    const data = Buffer.concat([c.update(JSON.stringify(Object.assign({time:Date.now()},obj)), 'utf8'), c.final()]);
+    return { time:Math.floor(Date.now()/1000), message:JSON.stringify({type:'copilot_encrypted',iv:iv.toString('hex'),tag:c.getAuthTag().toString('hex'),data:data.toString('hex')}) };
+}
+receiver({time:Math.floor(Date.now()/1000),message:JSON.stringify({mode:'custom_api',apiKey:'test_key_123456789'})});
+assert.strictEqual(saved,null);
+receiver(phoneMessage({mode:'gemini',apiKey:'test_key_123456789'}));
+assert.strictEqual(saved,null);
+receiver(phoneMessage({mode:'custom_api',apiKey:'test_key_123456789'}));
+assert.strictEqual(saved,'test_key_123456789');
+assert(!pp.active && !pp.url && streamStopped);
+const old = receiver; saved=null;
+assert(pp.open()); assert.notStrictEqual(pp.url,first);
+old(phoneMessage({mode:'custom_api',apiKey:'test_key_123456789'})); assert.strictEqual(saved,null);
+pp.close(); parked=false; assert(!pp.open()); assert(!pp.active);
 console.log('PASS TomTom parser, freshness and phone pairing validation');
