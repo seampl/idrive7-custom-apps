@@ -36,7 +36,7 @@ function openRegionalPack() { return new RegionalPack(__dirname); }
 const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
-const VIEW_HOLD_MS = 8000;
+const { canHold } = require('./stationary_hold');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
 const DRIVE_LOG_PER_MIN = 40;   // the drive log's most lines a minute (a road that flips back and forth)
 
@@ -66,7 +66,7 @@ class Engine {
         this.bootTimer = null;
         this.res = null;
         this.view = null;
-        this.viewAt = 0;
+        this.stationaryLimit = null;
         this.speed = null;
         this.fix = null;
         this.cams = null;
@@ -139,6 +139,7 @@ class Engine {
             if (this.pack) this.pack.close();
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
             this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
+            this.stationaryLimit = null;
         }
         this._changed();
     }
@@ -288,10 +289,14 @@ class Engine {
         const over = (lim) => thr > 0 && this.speed !== null && lim > 0 && this.speed > lim + thr - (wasOver ? 2 : 0);
         if (r && this.fix && r.state === 'match' && r.limit && !r.inferred && !r.variable && !r.corrected) {
             this.view = { limit: r.limit, inferred: r.inferred, over: over(r.limit), corrected: !!r.corrected };
-            this.viewAt = now;
-        } else if (s.get('noLimit') === 'dashes') {
-            this.view = { limit: null, unknown: true, inferred: false, over: false };     // "---", as BMW's own
-        } else this.view = null;
+            this.stationaryLimit = this.speed !== null && this.speed >= 0 && this.speed < 2
+                ? { limit: r.limit, way: r.way, x: this.fix.x, y: this.fix.y, at: now - (this.fix.age || 0) } : null;
+        } else if (canHold(this.stationaryLimit, this.fix, this.speed, r, now)) {
+            this.view = { limit: this.stationaryLimit.limit, inferred: false, over: false, held: true };
+        } else {
+            this.stationaryLimit = null;
+            this.view = s.get('noLimit') === 'dashes' ? { limit: null, unknown: true, inferred: false, over: false } : null;
+        }
         // the camera's distance in the pill beside the sign (with "---" when no limit is known)
         if (this.camera) {
             const camera = camText(this.camera.dist);
@@ -342,7 +347,7 @@ function limitText(e) {
     if (e.packError) return 'Speed limit: no map';
     if (!e.active) return 'Speed limit: ' + (e.enabled() ? 'car off' : 'off');
     const cam = v && v.camera ? ', speed camera in ' + v.camera : '';
-    if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.inferred ? ' (default for this road)' : '') + cam;
+    if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.held ? ' (held at stop)' : v.inferred ? ' (default for this road)' : '') + cam;
     if (cam) return 'Speed limit: not known' + cam;
     if (!r || r.state === 'nofix') return 'Speed limit: waiting for a position';
     if (r.state === 'outside') return 'Speed limit: outside the map';

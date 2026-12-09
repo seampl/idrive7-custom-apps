@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "Small offline test build for Alsace only. Shows mapped numeric speed limits and optional fixed-camera alerts where permitted. Open manually after startup; overlay is off by default.",
-  "version": "1.0.20",
+  "description": "Small offline test build for Alsace. Stabilizes the speed limit during short GPS interruptions at a stop. Open manually after startup; overlay is off by default.",
+  "version": "1.0.21",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",

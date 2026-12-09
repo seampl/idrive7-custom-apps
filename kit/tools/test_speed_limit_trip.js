@@ -60,3 +60,16 @@ if(process.argv[2]){
     regional.close();
 }
 console.log('PASS regional selection and matching');
+
+const { canHold } = require('../../apps/speed_limit/stationary_hold');
+const last = { limit: 30, way: 1, x: 0, y: 0, at: 1000 };
+assert(canHold(last, null, 0, null, 3000));
+assert(canHold(last, { x: 5, y: 0 }, 0, { state: 'hold', way: 1 }, 3000));
+assert(!canHold(last, null, 2, null, 3000));
+assert(!canHold(last, null, null, null, 3000));
+assert(!canHold(last, null, 0, null, 9000));
+assert(!canHold(last, { x: 20, y: 0 }, 0, null, 3000));
+assert(!canHold(last, null, 0, { state: 'match', way: 1 }, 3000));
+assert(!canHold(last, null, 0, { state: 'hold', way: 2 }, 3000));
+assert(!canHold(last, null, 0, { state: 'outside' }, 3000));
+console.log('PASS stationary limit hold');
