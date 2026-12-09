@@ -90,11 +90,12 @@ try:
     shutil.copy(os.path.join(ROOT, 'apps', 'speed_limit', 'app.json'), os.path.join(d, 'apps', 'speed_limit', 'app.json'))
     shutil.copy(os.path.join(ROOT, 'README.md'), os.path.join(d, 'README.md'))
     v0 = json.load(open(os.path.join(d, 'apps', 'speed_limit', 'app.json'), encoding='utf-8'))['version']
+    title = json.load(open(os.path.join(d, 'apps', 'speed_limit', 'app.json'), encoding='utf-8'))['title']
     v1 = bump_version.bump('speed_limit', d)
     want = '.'.join(v0.split('.')[:-1] + [str(int(v0.split('.')[-1]) + 1)])
     readme = open(os.path.join(d, 'README.md'), encoding='utf-8').read()
     check(v1 == want and json.load(open(os.path.join(d, 'apps', 'speed_limit', 'app.json'), encoding='utf-8'))['version'] == want
-          and '| [Speed Limit](#speed-limit) | %s |' % want in readme, 'bump_version: %s -> %s in app.json and the README table' % (v0, v1))
+          and '| [%s](#speed-limit) | %s |' % (title, want) in readme, 'bump_version: %s -> %s in app.json and the README table' % (v0, v1))
 finally:
     shutil.rmtree(d, ignore_errors=True)
 

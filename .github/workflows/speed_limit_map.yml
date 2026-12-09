@@ -26,7 +26,7 @@ jobs:
             curl --retry 4 -fsSL "$base/$name-latest.osm.pbf" -o "$src"
             curl --retry 4 -fsSL "$base/$name-latest.osm.pbf.md5" -o "$src.md5"
             (cd "$RUNNER_TEMP/osm" && md5sum -c "$name-latest.osm.pbf.md5")
-            python3 kit/tools/pack_sli.py "$src" -o "apps/speed_limit/$name.pack" --region "$label (explicit limits only)"
+            python3 kit/tools/pack_sli.py "$src" -o "apps/speed_limit/$name.pack" --region "$label (explicit limits only)" --include-cameras
             test "$(stat -c %s "apps/speed_limit/$name.pack")" -lt 90000000
             rm "$src" "$src.md5"
           }

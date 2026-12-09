@@ -55,6 +55,7 @@ class RegionalPack {
     points(id,piece) {
         return this._get(Math.floor(id/STRIDE)).points(id%STRIDE,piece);
     }
+    camerasFor(id) { return this._get(Math.floor(id/STRIDE)).cameras; }
     regionOf(id) {
         const m = this.maps[Math.floor(id/STRIDE)];
         return m ? m.label : null;

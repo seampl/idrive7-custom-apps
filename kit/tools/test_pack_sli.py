@@ -44,6 +44,15 @@ check(P.limits({'source:maxspeed': 'GE:urban'}), (60, P.SRC_ZONE, 60, P.SRC_ZONE
 check(P.limits({'maxspeed': '50', 'maxspeed:type': 'GE:urban'}), (50, P.SRC_NUM, 50, P.SRC_NUM), 'a number wins over its zone')
 check(P.limits({}), (0, P.SRC_NONE, 0, P.SRC_NONE), 'untagged')
 
+# Regional explicit-only policy
+P.EXPLICIT_ONLY = True
+check(P.parse_limit('50'), (50, P.SRC_NUM), 'explicit numeric limit')
+check(P.parse_limit('50;70'), (0, P.SRC_NONE), 'ambiguous values omitted')
+check(P.parse_limit('GE:urban'), (0, P.SRC_NONE), 'country zone not inferred')
+check(P.limits({'maxspeed': '50', 'maxspeed:conditional': '30 @ (wet)'}), (0, P.SRC_VAR, 0, P.SRC_VAR), 'conditional omitted')
+check(P.limits({'maxspeed': '50', 'maxspeed:backward': 'signals'}), (50, P.SRC_NUM, 0, P.SRC_VAR), 'variable direction not replaced')
+P.EXPLICIT_ONLY = False
+
 # one-way
 check(P.oneway_of({'oneway': 'yes'}, 3), (1, False), 'oneway=yes')
 check(P.oneway_of({'oneway': '-1'}, 3), (-1, False), 'oneway=-1')
