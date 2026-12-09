@@ -518,6 +518,7 @@ def build(app_id, language='en'):
     # crashed (issue #39). Older SDKs (24.x) ignore them.
     json.dump({'rhmiLoadingEnabled': True, 'entryPointLoadingEnabled': True, 'settings': {app_id: spec.get('config', {})}},
               open(os.path.join(src, 'config', 'base.json'), 'w', encoding='utf-8', newline='\n'), indent=2)
+    store_speed_limit = app_id == 'speed_limit' and bool(os.environ.get('MGU_OUT'))
     # app code
     adir = os.path.join(APPS, app_id)
     for f in sorted(os.listdir(adir)):
@@ -534,7 +535,12 @@ def build(app_id, language='en'):
             print('  %s/: %.1f MB packed to %.2f MB' % (f, raw / 1e6, size / 1e6))
         elif f.endswith('.pack') and not os.path.isdir(os.path.join(adir, f[:-5])):
             # a committed pack (e.g. m_copilot/dtc_db.pack); a local folder of the same name replaces it
-            shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', f))
+            source = os.path.join(adir, f)
+            target = os.path.join(src, 'javascript', f)
+            if store_speed_limit:
+                os.link(source, target)
+            else:
+                shutil.copy(source, target)
             print('  %s (committed)' % f)
     # kit runtime: locales/ is read here at build time (locale.json below), never by the app; the
     # Chinese glyph atlas (fonts/cjk.json, 0.46 MB, only the translation's own glyphs) goes into
@@ -638,14 +644,16 @@ def build(app_id, language='en'):
     # --- archives ---
     os.makedirs(DIST, exist_ok=True)
     bundle = os.path.join(DIST, f'{app_id}@{ver}.mgu')
-    with gz_header_free(bundle) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
-        for n in ('meta.json', 'source', 'rhmiData', 'rhmiDataStartWidget', 'oapgen'):
-            if os.path.exists(os.path.join(stage, n)):
-                tf.add(os.path.join(stage, n), arcname=n, filter=tar_clean)
+    if not store_speed_limit:
+        with gz_header_free(bundle) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
+            for n in ('meta.json', 'source', 'rhmiData', 'rhmiDataStartWidget', 'oapgen'):
+                if os.path.exists(os.path.join(stage, n)):
+                    tf.add(os.path.join(stage, n), arcname=n, filter=tar_clean)
     npm = os.path.join(DIST, f'{app_id}@{ver}.tgz')
     with gz_header_free(npm) as gz, tarfile.open(fileobj=gz, mode='w') as tf:
         tf.add(src, arcname='package', filter=tar_clean)
-    print(f'{app_id} {ver}: {os.path.relpath(bundle, ROOT)} ({os.path.getsize(bundle) // 1024} KiB), '
+    artifact = npm if store_speed_limit else bundle
+    print(f'{app_id} {ver}: {os.path.relpath(artifact, ROOT)} ({os.path.getsize(artifact) // 1024} KiB), '
           f'{len(uidesc["containers"])} screens, states {state_ids}')
 
 
