@@ -118,3 +118,7 @@ assert(pp.open()); assert.notStrictEqual(pp.url,first);
 old(phoneMessage({mode:'custom_api',apiKey:'test_key_123456789'})); assert.strictEqual(saved,null);
 pp.close(); parked=false; assert(!pp.open()); assert(!pp.active);
 console.log('PASS TomTom parser, freshness and phone pairing validation');
+
+const spec = require('../../apps/speed_limit/app.json');
+assert.strictEqual(spec.autostart, true);
+assert(spec.screens[0].items.some(i => i[1] === 'SL_KEY_SAVE'));
