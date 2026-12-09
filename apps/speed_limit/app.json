@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "Small offline test build for Alsace. Stabilizes the speed limit during short GPS interruptions at a stop. Open manually after startup; overlay is off by default.",
-  "version": "1.0.21",
+  "description": "TomTom online speed limits with optional offline Alsace fallback. Configure the key using your private phone hotspot. Open manually after startup.",
+  "version": "1.0.22",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -90,6 +90,61 @@
         ],
         [
           "header",
+          "SL_HEAD_TT",
+          "TomTom"
+        ],
+        [
+          "dropdown",
+          "SL_SOURCE",
+          "Data source",
+          [
+            "OSM offline",
+            "TomTom + OSM",
+            "TomTom only"
+          ]
+        ],
+        [
+          "text",
+          "SL_TT_KEY",
+          "API key: -"
+        ],
+        [
+          "button",
+          "SL_TT_CONFIG",
+          "Configure via phone"
+        ],
+        [
+          "text",
+          "SL_TT_PHONE",
+          "Closed"
+        ],
+        [
+          "text",
+          "SL_TT_CODE",
+          "Pairing: private hotspot only"
+        ],
+        [
+          "button",
+          "SL_TT_CANCEL",
+          "Close phone access"
+        ],
+        [
+          "button",
+          "SL_TT_TEST",
+          "Test connection (parked)"
+        ],
+        [
+          "text",
+          "SL_TT_STATUS",
+          "TomTom: -"
+        ],
+        [
+          "text",
+          "SL_GPS",
+          "GPS: -"
+        ],
+        [
+          "header",
           "SL_HEAD_ROAD",
           "This road"
         ],
@@ -97,41 +152,6 @@
           "text",
           "SL_ROAD",
           "This road: -"
-        ],
-        [
-          "dropdown",
-          "SL_FIX",
-          "Correct its limit",
-          [
-            "Use the map",
-            "20 km/h",
-            "30 km/h",
-            "40 km/h",
-            "50 km/h",
-            "60 km/h",
-            "70 km/h",
-            "80 km/h",
-            "90 km/h",
-            "100 km/h",
-            "110 km/h",
-            "120 km/h",
-            "130 km/h"
-          ]
-        ],
-        [
-          "text",
-          "SL_FIXES",
-          "Corrections: none"
-        ],
-        [
-          "button",
-          "SL_FIX_UNDO",
-          "Undo the last correction"
-        ],
-        [
-          "button",
-          "SL_FIX_CLEAR",
-          "Clear all corrections"
         ],
         [
           "header",
@@ -241,11 +261,6 @@
           "Keep a drive log (the roads matched)"
         ],
         [
-          "button",
-          "SL_QR_SHOW",
-          "Show the log as QR codes"
-        ],
-        [
           "header",
           "SL_HEAD_MAP",
           "Map"
@@ -254,26 +269,6 @@
           "text",
           "SL_MAP",
           ""
-        ]
-      ]
-    },
-    {
-      "name": "SL_QR",
-      "kind": "canvas",
-      "title": "Log",
-      "graphic": "SL_QR_GFX",
-      "buttons": [
-        [
-          "SL_QR_PREV",
-          "Previous"
-        ],
-        [
-          "SL_QR_NEXT",
-          "Next"
-        ],
-        [
-          "SL_QR_SIZE",
-          "Size: Medium"
         ]
       ]
     }
@@ -544,6 +539,28 @@
       ],
       "hidden": true,
       "comment": "the QR screen is the HMI's own picture: the kit never connects to (or waits for) the GPU renderer"
+    },
+    {
+      "key": "dataSource",
+      "label": "Data source",
+      "type": "choice",
+      "default": "osm",
+      "options": [
+        [
+          "osm",
+          "OSM offline"
+        ],
+        [
+          "hybrid",
+          "TomTom + OSM"
+        ],
+        [
+          "tomtom",
+          "TomTom only"
+        ]
+      ],
+      "hidden": true
     }
-  ]
+  ],
+  "mguInternet": true
 }

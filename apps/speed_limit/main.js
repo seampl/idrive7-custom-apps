@@ -37,6 +37,9 @@ const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
 const { canHold } = require('./stationary_hold');
+const { TomTom } = require('./tomtom');
+const { PhonePair } = require('./phone_pair');
+const uplink = require('./kit/uplink');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
 const DRIVE_LOG_PER_MIN = 40;   // the drive log's most lines a minute (a road that flips back and forth)
 
@@ -56,6 +59,8 @@ class Engine {
         if (this.fixes.count) this.log.info('corrections: ' + this.fixes.count + (this.fixes.count === 1 ? ' road' : ' roads'));
         this.drive = { key: '', minute: 0, n: 0 };   // the drive log's last line and its lines this minute
         this.position = new Position(this.signals, this.log);
+        this.tomtom = new TomTom(bg.dataDir || '.');
+        this.pair = new PhonePair(key => { this.tomtom.save(key); this.settings.set('dataSource','hybrid'); }, () => this._changed(), () => this.active && this.position.speedKmh(Date.now()) !== null && this.position.speedKmh(Date.now()) < 2);
         this.outputs = new Outputs(APP_ID, this.log, this.settings);
         this.demoOn = false;   // the PC's emulator and preview; never set in a car
         this.demo = null;
@@ -75,6 +80,7 @@ class Engine {
         this.listeners = [];
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
+            if (k === 'dataSource') { this.tomtom.stop(); this._decide(Date.now()); }
             if (k === 'cameras' && this.settings.get('cameras') !== 'warn') {
                 this.camera = null; this.cams = null; this.cameraRegion = null;
                 this._decide(Date.now());
@@ -135,6 +141,8 @@ class Engine {
             this.log.info((this.enabled() ? 'car off' : 'switched off') + ': idle (subscriptions dropped, map closed, HUD and cluster given back)');
             clearTimeout(this.timer); this.timer = null;
             this.position.stop().catch(() => {});
+            this.tomtom.stop();
+            if (this.pair.server) this.pair.close();
             this.outputs.stop();
             if (this.pack) this.pack.close();
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
@@ -175,6 +183,8 @@ class Engine {
             this.pack.close();
             this.log.warn('regional map: ' + String(e.message || e));
         }
+        if (this.pair.server && !this.pair.parked()) this.pair.close('Car moving or speed unknown');
+        if (!this.demo && this.settings.get('dataSource') !== 'osm') this.tomtom.tick(this.fix,this.speed,this.res && this.res.state === 'match' ? this.res.way : 0,now);
         this.camera = null;
         if (this.settings.get('cameras') === 'warn' && this.fix && this.region && this.res && this.res.state === 'match' && this.matcher.heading != null) {
             try {
@@ -287,12 +297,17 @@ class Engine {
         // send its pixels) again and again
         const wasOver = !!(this.view && this.view.over);
         const over = (lim) => thr > 0 && this.speed !== null && lim > 0 && this.speed > lim + thr - (wasOver ? 2 : 0);
-        if (r && this.fix && r.state === 'match' && r.limit && !r.inferred && !r.variable && !r.corrected) {
-            this.view = { limit: r.limit, inferred: r.inferred, over: over(r.limit), corrected: !!r.corrected };
+        const source = s.get('dataSource') || 'osm';
+        const online = source !== 'osm' && this.tomtom.current(this.fix,this.speed,r && r.state === 'match' ? r.way : 0,now);
+        if (online) {
+            this.view = {limit:online.limit, inferred:false, over:over(online.limit), source:'TomTom'};
+            this.stationaryLimit = null;
+        } else if (source !== 'tomtom' && r && this.fix && r.state === 'match' && r.limit && !r.inferred && !r.variable && !r.corrected) {
+            this.view = { limit: r.limit, inferred: r.inferred, over: over(r.limit), corrected: !!r.corrected, source:'OSM' };
             this.stationaryLimit = this.speed !== null && this.speed >= 0 && this.speed < 2
                 ? { limit: r.limit, way: r.way, x: this.fix.x, y: this.fix.y, at: now - (this.fix.age || 0) } : null;
-        } else if (canHold(this.stationaryLimit, this.fix, this.speed, r, now)) {
-            this.view = { limit: this.stationaryLimit.limit, inferred: false, over: false, held: true };
+        } else if (source !== 'tomtom' && canHold(this.stationaryLimit, this.fix, this.speed, r, now)) {
+            this.view = { limit: this.stationaryLimit.limit, inferred: false, over: false, held: true, source:'OSM' };
         } else {
             this.stationaryLimit = null;
             this.view = s.get('noLimit') === 'dashes' ? { limit: null, unknown: true, inferred: false, over: false } : null;
@@ -329,6 +344,7 @@ const SHOW = ['cluster', 'hud', 'both', 'off'];
 const OVER = ['0', '5', '10', '15', '20'];
 const NOLIMIT = ['nothing', 'dashes'];
 const CAMS = ['warn', 'off'];
+const SOURCES = ['osm','hybrid','tomtom'];
 const FIXV = [0, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130];
 // the slider's sizes (positions 0..10) and the move step on each target
 const SIZES = {
@@ -347,7 +363,7 @@ function limitText(e) {
     if (e.packError) return 'Speed limit: no map';
     if (!e.active) return 'Speed limit: ' + (e.enabled() ? 'car off' : 'off');
     const cam = v && v.camera ? ', speed camera in ' + v.camera : '';
-    if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.held ? ' (held at stop)' : v.inferred ? ' (default for this road)' : '') + cam;
+    if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.source ? ' / '+v.source : '') + (v.held ? ' (held at stop)' : '') + cam;
     if (cam) return 'Speed limit: not known' + cam;
     if (!r || r.state === 'nofix') return 'Speed limit: waiting for a position';
     if (r.state === 'outside') return 'Speed limit: outside the map';
@@ -404,7 +420,7 @@ mgu.run({
         const once = (key, value, fn) => { if (done[key] === value) return; done[key] = value; Promise.resolve().then(fn).catch(() => {}); };
         const on = (P) => s.get('show') === P.show || s.get('show') === 'both';
         const sliders = { hud: ui.comp('SL_HUD_SIZE'), cluster: ui.comp('SL_CL_SIZE') };
-        let clearArmed = 0;             // Clear all: pressed once at (ms); a second press within 6 s clears
+
 
         /** A display's section: its status row, size slider, position row and buttons (greyed while it is not chosen). */
         function renderPlace(k) {
@@ -438,18 +454,18 @@ mgu.run({
             once('limit', lim, () => ui.text('SL_LIMIT', lim));
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
-            // this road and its correction
-            const rd = engine.road(), fx = rd ? engine.fixes.get(rd.way) : null;
-            const cur = fx ? (rd.dir < 0 ? fx.b : fx.f) || fx.f || fx.b : 0, fi = Math.max(0, FIXV.indexOf(cur));
             once('road', roadText(engine), () => ui.text('SL_ROAD', roadText(engine)));
-            once('fix', fi, () => ui.selected('SL_FIX', fi));
-            once('en:fix', !!rd, () => ui.enabled('SL_FIX', !!rd));
-            const n = engine.fixes.count, armed = n > 0 && Date.now() - clearArmed < 6000;
-            once('fixes', fixesText(engine), () => ui.text('SL_FIXES', fixesText(engine)));
-            once('en:undo', n > 0, () => ui.enabled('SL_FIX_UNDO', n > 0));
-            once('en:clear', n > 0, () => ui.enabled('SL_FIX_CLEAR', n > 0));
-            const ct = armed ? 'Press again to clear all ' + n : 'Clear all corrections';
-            once('clear', ct, () => ui.text('SL_FIX_CLEAR', ct));
+            const mode=Math.max(0,SOURCES.indexOf(s.get('dataSource')));
+            once('dataSource',mode,()=>ui.selected('SL_SOURCE',mode));
+            const status='TomTom: '+engine.tomtom.status+' / '+engine.tomtom.count+' requests this session';
+            once('ttStatus',status,()=>ui.text('SL_TT_STATUS',status));
+            const keyStatus='API key: '+(engine.tomtom.key?'Configured':'Not configured');
+            once('ttKey',keyStatus,()=>ui.text('SL_TT_KEY',keyStatus));
+            const pairStatus=engine.pair.status, pairCode=engine.pair.server&&engine.pair.code?'Code: '+engine.pair.code:'Pairing: private hotspot only';
+            once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
+            once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
+            const gps=engine.fix?'GPS: '+engine.fix.source+' / '+Math.round(engine.fix.age/1000)+' s old':'GPS: no fresh position';
+            once('gps',gps,()=>ui.text('SL_GPS',gps));
             once('log', s.get('driveLog') !== false, () => ui.checked('SL_LOG', s.get('driveLog') !== false));
             renderPlace('cluster');
             renderPlace('hud');
@@ -461,22 +477,21 @@ mgu.run({
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
         ui.onClick('SL_CAMS', (ev) => { const v = CAMS[ev.row]; if (v) { done.cams = ev.row; s.set('cameras', v); } });
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });
-        // a correction of the road the car is on; off a road the drop-down goes back to what it showed
-        ui.onClick('SL_FIX', (ev) => {
-            const v = FIXV[ev.row];
-            if (v == null || !engine.correct(v)) delete done.fix; else done.fix = ev.row;
+        ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
+        ui.onClick('SL_TT_CONFIG',()=>{
+            const lease=uplink.getLease();
+            engine.pair.open(lease&&lease.ip);
             render();
         });
-        ui.onClick('SL_FIX_UNDO', () => { engine.undoFix(); render(); });
-        ui.onClick('SL_FIX_CLEAR', () => {
-            if (Date.now() - clearArmed < 6000) { clearArmed = 0; engine.clearFixes(); } else {
-                clearArmed = Date.now();
-                setTimeout(render, 6100);
+        ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
+        ui.onClick('SL_TT_TEST',()=>{
+            if(engine.pair.parked()&&engine.tomtom.key&&s.get('dataSource')!=='osm'){
+                engine.tomtom.force();engine.tomtom.tick(engine.fix,engine.speed,engine.res&&engine.res.way,Date.now());
             }
             render();
         });
         ui.onClick('SL_LOG', () => s.set('driveLog', s.get('driveLog') === false));
-        ui.onClick('SL_QR_SHOW', () => { ui.open('SL_QR'); });
+
         ['hud', 'cluster'].forEach((k) => {
             const R = k === 'hud' ? 'SL_HUD' : 'SL_CL', slider = sliders[k];
             if (slider && slider.on) slider.on('changed', (step) => { const P = placeOf(k), v = P.sizes[step]; if (v && on(P)) { done[R + ':sizeStep'] = step; s.set(P.size, v); } });
@@ -501,9 +516,9 @@ mgu.run({
             if (timer || !ui.isVisible('MAIN')) return;
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
-        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } });
+        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if(name==='MAIN' && engine.pair.server) engine.pair.close(); });
         render();
-        qrScreen(ctx, engine);
+
     },
 });
 
