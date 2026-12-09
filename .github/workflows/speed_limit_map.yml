@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '8.16.2'
-      - name: Fetch and build four regional maps
+      - name: Fetch and build Alsace test map
         shell: bash
         run: |
           set -euo pipefail
@@ -32,12 +32,7 @@ jobs:
           }
           root=https://download.geofabrik.de/europe
           build_map alsace Alsace "$root/france/alsace"
-          build_map franche-comte Franche-Comte "$root/france/franche-comte"
-          build_map switzerland Switzerland "$root/switzerland"
-          build_map rhone-alpes Rhone-Alpes "$root/france/rhone-alpes"
-          du -h apps/speed_limit/*.pack
-          total=$(stat -c %s apps/speed_limit/*.pack | awk '{s+=$1} END{printf "%.0f",s}')
-          test "$total" -lt 115000000
+          test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
       - name: Validate regional matching and map files
         run: |
           node --check apps/speed_limit/main.js
@@ -48,7 +43,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add apps/speed_limit/alsace.pack apps/speed_limit/franche-comte.pack apps/speed_limit/switzerland.pack apps/speed_limit/rhone-alpes.pack
+          git add apps/speed_limit/alsace.pack
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m 'Build four verified regional speed-limit maps'
+          git commit -m 'Build verified Alsace test map'
           git push origin HEAD:feature/speed-limit-trip

@@ -3,10 +3,7 @@ const path = require('path');
 const { LimitPack, merc } = require('./limitpack');
 const STRIDE = 4294967296;
 const REGIONS = [
-    ['alsace', 'Alsace'],
-    ['franche-comte', 'Franche-Comte'],
-    ['switzerland', 'Switzerland'],
-    ['rhone-alpes', 'Rhone-Alpes']
+    ['alsace', 'Alsace']
 ];
 
 class RegionalPack {

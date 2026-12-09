@@ -1,17 +1,17 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "Offline numeric OSM speed limits and optional fixed-camera alerts in Alsace, Franche-Comte, Switzerland and Rhone-Alpes. Use only where permitted.",
-  "version": "1.0.19",
+  "description": "Small offline test build for Alsace only. Shows mapped numeric speed limits and optional fixed-camera alerts where permitted. Open manually after startup; overlay is off by default.",
+  "version": "1.0.20",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
-  "autostart": true,
+  "autostart": false,
   "credits": false,
   "mguHmi": [
     "ID7"
   ],
-  "maxDiskUsage": 134217728,
+  "maxDiskUsage": 41943040,
   "signals": {
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s"
