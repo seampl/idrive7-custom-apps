@@ -37,7 +37,8 @@ const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
 const { canHold } = require('./stationary_hold');
-const { TomTom } = require('./tomtom');
+const { TomTom, validKey } = require('./tomtom');
+const KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 const { PhonePair } = require('./phone_pair');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
 const DRIVE_LOG_PER_MIN = 40;   // the drive log's most lines a minute (a road that flips back and forth)
@@ -416,6 +417,8 @@ mgu.run({
         const { ui, settings: s } = ctx;
         const engine = ctx.background || await background(ctx);
         const done = {};
+        let enteredKey = '', selectedChar = KEY_CHARS[0], manualStatus = '';
+        const resetEntry = () => { enteredKey = ''; manualStatus = ''; selectedChar = KEY_CHARS[0]; };
         const once = (key, value, fn) => { if (done[key] === value) return; done[key] = value; Promise.resolve().then(fn).catch(() => {}); };
         const on = (P) => s.get('show') === P.show || s.get('show') === 'both';
         const sliders = { hud: ui.comp('SL_HUD_SIZE'), cluster: ui.comp('SL_CL_SIZE') };
@@ -460,6 +463,9 @@ mgu.run({
             once('ttStatus',status,()=>ui.text('SL_TT_STATUS',status));
             const keyStatus='API key: '+(engine.tomtom.key?'Configured':'Not configured');
             once('ttKey',keyStatus,()=>ui.text('SL_TT_KEY',keyStatus));
+            if (enteredKey && !engine.pair.parked()) resetEntry();
+            once('manualCount', enteredKey.length + '|' + manualStatus, () => ui.text('SL_KEY_COUNT', 'Entered: ' + enteredKey.length + ' characters' + (manualStatus ? ' / ' + manualStatus : '')));
+            once('manualChar', selectedChar, () => ui.selected('SL_KEY_CHAR', KEY_CHARS.indexOf(selectedChar)));
             const pairStatus=engine.pair.status, pairCode='Secure QR pairing - internet required';
             once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
             once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
@@ -479,9 +485,26 @@ mgu.run({
         ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
         ui.onClick('SL_TT_CONFIG',()=>{
             if (!engine.pair.parked()) { engine.pair.status='Stop car first (speed must be available)'; render(); return; }
-            ui.open('SL_PAIR');
+            if (engine.pair.open()) ui.open('SL_PAIR');
+            else render();
         });
         ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
+        const manual = fn => ev => {
+            if (!engine.pair.parked()) { resetEntry(); manualStatus = 'Stop car first'; render(); return; }
+            fn(ev || {}); render();
+        };
+        ui.onClick('SL_KEY_CHAR', manual(ev => { if (Number.isInteger(ev.row) && KEY_CHARS[ev.row]) selectedChar = KEY_CHARS[ev.row]; }));
+        ui.onClick('SL_KEY_ADD', manual(() => { if (enteredKey.length < 128) enteredKey += selectedChar; manualStatus = ''; }));
+        ui.onClick('SL_KEY_DEL', manual(() => { enteredKey = enteredKey.slice(0, -1); manualStatus = ''; }));
+        ui.onClick('SL_KEY_CLEAR', manual(resetEntry));
+        ui.onClick('SL_KEY_SAVE', manual(() => {
+            if (!validKey(enteredKey)) { manualStatus = 'Invalid key format'; return; }
+            try {
+                engine.tomtom.save(enteredKey);
+                s.set('dataSource', 'hybrid');
+                resetEntry(); manualStatus = 'Saved';
+            } catch (e) { manualStatus = 'Could not save key'; }
+        }));
         ui.onClick('SL_TT_TEST',()=>{
             if(engine.pair.parked()&&engine.tomtom.key&&s.get('dataSource')!=='osm'){
                 engine.tomtom.force();engine.tomtom.tick(engine.fix,engine.speed,engine.res&&engine.res.way,Date.now());
@@ -514,7 +537,7 @@ mgu.run({
             if (timer || !ui.isVisible('MAIN')) return;
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
-        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if(name==='SL_PAIR' && engine.pair.active) engine.pair.close(); });
+        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) resetEntry(); });
         setupPairScreen(ctx, engine);
         render();
 
@@ -525,17 +548,10 @@ function setupPairScreen(ctx, engine) {
     const { ui } = ctx;
     const { Canvas } = require('./kit/canvas');
     const qr = require('./qr');
-    let last = '', png = null;
-    ui.onVisible((name, visible) => {
-        if (name !== 'SL_PAIR') return;
-        if (visible) { last = ''; png = null; engine.pair.open(); }
-        else if (engine.pair.active) engine.pair.close();
-    });
-    ui.onClick('SL_PAIR_BACK', () => { if (engine.pair.active) engine.pair.close(); ui.close('SL_PAIR'); });
-    ui.onClick('SL_PAIR_RETRY', () => engine.pair.open());
-    ctx.loop('SL_PAIR', 2, () => {
+    let last = '', frame = null;
+    const draw = () => {
         const p = engine.pair, key = p.url + '|' + p.status;
-        if (key !== last || !png) {
+        if (key !== last || !frame) {
             const cv = new Canvas(1600, 520);
             cv.clear('#10151b');
             const lines = p.url ? ['Scan with your phone camera.', 'Select Custom API, paste the TomTom key.', 'Any provider label is ignored by Speed Limit.', 'This is a one-time encrypted session.'] : [p.status, 'Use Retry while parked or Back to return.'];
@@ -549,10 +565,25 @@ function setupPairScreen(ctx, engine) {
             cv.text('TomTom API key', x, 95, 48, '#ffffff', { font:'bold', literal:true });
             lines.forEach((line,i)=>cv.text(line,x,175+i*52,31,'#d7e1ed',{literal:true}));
             if (p.url) cv.text('Keep this screen open. Expires in 3 minutes.',x,430,27,'#91a7be',{literal:true});
-            png = cv.png(); last = key;
+            frame = cv; last = key;
         }
-        return ui.image('SL_PAIR_GFX', png);
+        return ui.image('SL_PAIR_GFX', frame);
+    };
+    const refresh = () => Promise.resolve().then(draw).catch(() => ctx.log.warn('pair screen: draw failed'));
+    ui.onVisible((name, visible) => {
+        if (name !== 'SL_PAIR') return;
+        if (visible) {
+            last = ''; frame = null;
+            if (!engine.pair.active) engine.pair.open();
+            refresh();
+        } else {
+            frame = null;
+            if (engine.pair.active) engine.pair.close();
+        }
     });
+    ui.onClick('SL_PAIR_BACK', () => { engine.pair.close(); ui.close('SL_PAIR'); });
+    ui.onClick('SL_PAIR_RETRY', () => { engine.pair.open(); refresh(); });
+    ctx.loop('SL_PAIR', 2, refresh);
 }
 
 /* ---------- the QR screen: the app's log as codes to photograph (qrlog.js), for a report without SSH ----------
