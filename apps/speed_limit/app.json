@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry.",
-  "version": "1.0.25",
+  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs.",
+  "version": "1.0.26",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
