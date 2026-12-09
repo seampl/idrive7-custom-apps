@@ -2,7 +2,7 @@
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
   "description": "Offline numeric OSM speed limits in Alsace, Franche-Comte, Switzerland and Rhone-Alpes. Experimental, informational.",
-  "version": "1.0.15",
+  "version": "1.0.17",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
