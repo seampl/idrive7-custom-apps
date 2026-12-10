@@ -541,7 +541,6 @@ mgu.run({
         ui.onClick('SL_TT_CONFIG',()=>{
             if (!engine.pair.parked()) { engine.pair.status='Stop car first (speed must be available)'; render(); return; }
             engine.pair.open(true); render();
-            else render();
         });
         ui.onClick('SL_TT_TEXT_PAIR',()=>{engine.pair.open(true);render();});
         ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
