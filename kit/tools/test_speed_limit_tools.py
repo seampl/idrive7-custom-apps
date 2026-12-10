@@ -99,5 +99,25 @@ try:
 finally:
     shutil.rmtree(d, ignore_errors=True)
 
+
+import lufop_camera_import as lufop
+sample = [
+    {'ID': '1', 'lat': 48, 'lng': 7, 'pays': 'FR', 'type': '13', 'azimut': 180},
+    {'ID': '2', 'lat': 48.01, 'lng': 7, 'pays': 'FR', 'type': '13'},
+    {'ID': '3', 'lat': 50, 'lng': 8, 'pays': 'DE', 'type': '154'}
+]
+records, duplicates = lufop.normalize(sample + [sample[0]])
+check(len(records) == 3 and duplicates == 1 and 'dir' not in records[0], 'Lufop import: deduplicate source IDs without assuming direction')
+fixture = [({'region': 'Synthetic', 'bbox': [47, 6, 49, 8]}, [lufop.merc(48, 7)])]
+overlap = lufop.compare(records, fixture)
+check(overlap['FR']['near_osm_camera'] == 1 and overlap['FR']['no_near_osm_camera'] == 1 and overlap['DE']['outside_pack_bbox'] == 1, 'Lufop comparison: proximity and coverage are separate')
+try:
+    lufop.normalize([{'lat': 999, 'lng': 7}])
+    check(False, 'Lufop rejects invalid coordinates')
+except ValueError:
+    check(True, 'Lufop rejects invalid coordinates')
+meta, camera_points = lufop.read_osm(os.path.join(ROOT, 'apps', 'speed_limit', 'georgia.pack'))
+check(len(camera_points) == int(meta.get('cameras', len(camera_points))), 'Lufop comparison reads the real OSM CAMS section')
+
 print('\nok' if not fails else '\nFAIL: ' + '; '.join(fails))
 sys.exit(1 if fails else 0)
