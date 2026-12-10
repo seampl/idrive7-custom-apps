@@ -122,3 +122,16 @@ console.log('PASS TomTom parser, freshness and phone pairing validation');
 const spec = require('../../apps/speed_limit/app.json');
 assert.strictEqual(spec.autostart, true);
 assert(spec.screens[0].items.some(i => i[1] === 'SL_KEY_SAVE'));
+
+const usbFs = require('fs'), usbOs = require('os');
+const usbTmp = usbFs.mkdtempSync(path.join(usbOs.tmpdir(), 'sli-usb-'));
+const usbDir = path.join(usbTmp, 'stick'), usbMounts = path.join(usbTmp, 'mounts'), usbFile = path.join(usbDir, 'tomtom-key.txt');
+usbFs.mkdirSync(usbDir);
+usbFs.writeFileSync(usbMounts, '/dev/sda1 ' + usbDir + ' vfat rw 0 0\n');
+assert.throws(() => tt.readUsbKey(usbMounts, usbTmp), /not found/);
+usbFs.writeFileSync(usbFile, 'test_key_123456789\r\n');
+assert.strictEqual(tt.readUsbKey(usbMounts, usbTmp), 'test_key_123456789');
+usbFs.writeFileSync(usbFile, 'invalid key');
+assert.throws(() => tt.readUsbKey(usbMounts, usbTmp), /Invalid USB key format/);
+usbFs.unlinkSync(usbFile); usbFs.unlinkSync(usbMounts); usbFs.rmdirSync(usbDir); usbFs.rmdirSync(usbTmp);
+assert(spec.screens[0].items.some(i => i[1] === 'SL_USB_IMPORT'));
