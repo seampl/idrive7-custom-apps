@@ -72,6 +72,7 @@ class Engine {
         this.res = null;
         this.view = null;
         this.stationaryLimit = null;
+        this.preview = null;
         this.speed = null;
         this.fix = null;
         this.cams = null;
@@ -148,6 +149,7 @@ class Engine {
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
             this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
             this.stationaryLimit = null;
+            this.preview = null;
         }
         this._changed();
     }
@@ -201,7 +203,7 @@ class Engine {
             this.cams = null; this.cameraRegion = null;
         }
         this._decide(now);
-        this.outputs.update(this.view, now);
+        this.outputs.update(this.outputView(now), now);
         if (this.settings.get('driveLog') !== false) this._driveLog(now);
         this._changed();
     }
@@ -209,7 +211,7 @@ class Engine {
     /** The drive log: a line when the road, its limit or what is shown changes (a few a minute), for a report. */
     _driveLog(now) {
         const r = this.res, v = this.view, f = this.fix;
-        const lim = (o) => (o && o.limit ? o.limit + (o.corrected ? 'c' : o.inferred ? 'd' : '') : '-');
+        const lim = o => !o ? '-' : (o.unlimited ? 'none' : o.limit || '-') + (o.conditional ? ' / ' + (o.conditional.unlimited ? 'none' : o.conditional.limit) + ' @ ' + o.conditional.plate : '') + (o.corrected ? 'c' : o.inferred ? 'd' : '');
         const key = (r ? r.state + ' way ' + (r.way || '-') + ' ' + lim(r) : 'none') + ' shown ' + lim(v) + (v && v.camera ? ' cam' : '');
         if (key === this.drive.key) return;
         const minute = Math.floor(now / 60000);
@@ -290,6 +292,25 @@ class Engine {
         this._changed();
     }
 
+    outputView(now) {
+        if (this.preview && (now >= this.preview.until || !this.pair.parked() || this.position.speedKmh(now) > 0.5)) this.preview = null;
+        return this.preview ? this.preview.view : this.view;
+    }
+
+    previewSign(view) {
+        const now = Date.now();
+        if (!this.pair.parked() || this.position.speedKmh(now) > 0.5) return;
+        this.preview = {until: now + 8000, view: Object.assign({preview:true, over:false, inferred:false}, view)};
+        this.outputs.update(this.outputView(now), now);
+        this._changed();
+    }
+
+    stopPreview() {
+        if (!this.preview) return;
+        this.preview = null;
+        this.outputs.update(this.view, Date.now());
+    }
+
     _decide(now) {
         const r = this.res, s = this.settings;
         const thr = Number(s.get('overspeed')) || 0;
@@ -299,7 +320,12 @@ class Engine {
         const over = (lim) => thr > 0 && this.speed !== null && lim > 0 && this.speed > lim + thr - (wasOver ? 2 : 0);
         const source = s.get('dataSource') || 'osm';
         const online = source !== 'osm' && this.tomtom.current(this.fix,this.speed,r && r.state === 'match' ? r.way : 0,now);
-        if (online) {
+        const mapped = source !== 'tomtom' && r && this.fix && r.state === 'match' && !r.inferred && !r.corrected;
+        if (mapped && (r.unlimited || r.conditional)) {
+            this.view = {limit:r.limit, unlimited:!!r.unlimited, conditional:r.conditional || null, inferred:false,
+                over:!r.conditional && !r.unlimited && over(r.limit), source:'OSM'};
+            this.stationaryLimit = null;
+        } else if (online && !(mapped && r.variable)) {
             this.view = {limit:online.limit, inferred:false, over:over(online.limit), source:'TomTom'};
             this.stationaryLimit = null;
         } else if (source !== 'tomtom' && r && this.fix && r.state === 'match' && r.limit && !r.inferred && !r.variable && !r.corrected) {
@@ -363,6 +389,7 @@ function limitText(e) {
     if (e.packError) return 'Speed limit: no map';
     if (!e.active) return 'Speed limit: ' + (e.enabled() ? 'car off' : 'off');
     const cam = v && v.camera ? ', speed camera in ' + v.camera : '';
+    if (v && (v.unlimited || v.conditional)) return 'Speed limit: ' + (v.unlimited ? 'No numeric limit' : v.limit ? v.limit + ' km/h' : 'base unknown') + (v.conditional ? ' / ' + (v.conditional.unlimited ? 'none' : v.conditional.limit) + ' @ ' + v.conditional.plate : '') + ' / OSM' + cam;
     if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.source ? ' / '+v.source : '') + (v.held ? ' (held at stop)' : '') + cam;
     if (cam) return 'Speed limit: not known' + cam;
     if (!r || r.state === 'nofix') return 'Speed limit: waiting for a position';
@@ -399,7 +426,7 @@ function roadText(e) {
     const lim = (l, inf) => (l ? l + ' km/h' + (inf ? ' (default, none on the map)' : '') : 'none');
     const id = ', OSM way ' + rd.way;
     if (r.corrected) return 'This road: your ' + r.limit + ' km/h (map: ' + lim(r.mapLimit, r.mapInferred) + ')' + id;
-    return 'This road: map ' + lim(r.limit, r.inferred) + id;
+    return 'This road: map ' + (r.unlimited ? 'no numeric limit' : lim(r.limit, r.inferred)) + (r.conditional ? ' / ' + (r.conditional.unlimited ? 'none' : r.conditional.limit) + ' @ ' + r.conditional.plate : '') + id;
 }
 
 function fixesText(e) {
@@ -489,6 +516,9 @@ mgu.run({
         }
 
         // the HMI moves a drop-down's choice and the slider itself: only the setting follows
+        ui.onClick('SL_PREVIEW_NONE', () => engine.previewSign({limit:null, unlimited:true}));
+        ui.onClick('SL_PREVIEW_WET', () => engine.previewSign({limit:120, conditional:{limit:100, plate:'WET'}}));
+        ui.onClick('SL_PREVIEW_TIME', () => engine.previewSign({limit:50, conditional:{limit:30, plate:'22:00-06:00'}}));
         ui.onClick('SL_SHOW', (ev) => { const v = SHOW[ev.row]; if (v) { done.show = ev.row; s.set('show', v); } });
         ui.onClick('SL_OVER', (ev) => { const v = OVER[ev.row]; if (v != null) { done.over = ev.row; s.set('overspeed', v); } });
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
@@ -558,7 +588,7 @@ mgu.run({
             if (timer || !ui.isVisible('MAIN')) return;
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
-        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); if (engine.pair.code) engine.pair.close(); } });
+        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); engine.stopPreview(); if (engine.pair.code) engine.pair.close(); } });
         setupPairScreen(ctx, engine);
         render();
 
