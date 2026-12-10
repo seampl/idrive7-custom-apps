@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.29 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.30 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -165,3 +165,5 @@ For TomTom configuration while parked, save only the API key in `tomtom-key.txt`
 Speed Limit also supports **Show phone link (no QR)**: the two lines form a 32-digit hexadecimal one-time code, valid for three minutes while parked with the menu open. The phone link derives its channel and encryption key using SHA-256 of `speed-limit/channel/` and `speed-limit/key/` followed by the lowercase code; the channel uses the first 24 hex digits with the `bmw_copilot_` prefix. Treat the temporary code as private.
 
 The same button shows the complete pairing URL in the main menu, followed by short consecutive lines for displays that cut long text. Join those lines without spaces and open the URL on the phone. The existing two-line code is still available. Keep the menu open while pairing; the link disappears when the session ends.
+
+Speed Limit displays explicit `maxspeed=none` as the no-numeric-limit sign and a supported single `maxspeed:conditional` rule beside the base limit (WET, RAIN, SNOW, FOG or a daily time range), including directional and legacy wet tags. Complex conditions remain unknown, not unconditional limits. Hybrid prefers matched offline special rules over the numeric TomTom result. The offline map currently covers Alsace only. Parked previews are marked TEST and expire after eight seconds. Rebuild the map for live special-sign data; old packs remain readable.
