@@ -87,7 +87,7 @@ class Engine {
                 this._decide(Date.now());
             }
             if (/^def/.test(k) && this.matcher) this.matcher.setDefaults(this.defaults());
-            if (this.active) this.outputs.update(this.view, Date.now());
+            if (this.active) this.outputs.update(this.outputView(Date.now()), Date.now());
             this._changed();
         });
     }
@@ -288,7 +288,7 @@ class Engine {
     /** The road's limit again after a correction changed (without waiting for the next tick). */
     _refresh() {
         if (this.active && this.matcher && this.matcher.cur && this.res) this.res = this.matcher._result(this.res.state, this.matcher.cur, { candidates: this.res.candidates });
-        if (this.active) { this._decide(Date.now()); this.outputs.update(this.view, Date.now()); }
+        if (this.active) { this._decide(Date.now()); this.outputs.update(this.outputView(Date.now()), Date.now()); }
         this._changed();
     }
 
