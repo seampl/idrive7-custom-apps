@@ -1,6 +1,9 @@
 name: Speed Limit map
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/speed-limit-trip]
+    paths: ['kit/tools/pack_sli.py', '.github/workflows/speed_limit_map.yml']
 permissions:
   contents: write
 jobs:
@@ -45,5 +48,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add apps/speed_limit/alsace.pack
           if git diff --cached --quiet; then exit 0; fi
-          git commit -m 'Build verified Alsace test map'
+          python3 kit/tools/bump_version.py speed_limit
+          git add apps/speed_limit/app.json README.md
+          git commit -m 'Build verified Alsace map with special signs'
           git push origin HEAD:feature/speed-limit-trip
