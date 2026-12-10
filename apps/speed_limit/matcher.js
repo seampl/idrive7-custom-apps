@@ -36,6 +36,18 @@ function bearing(dx, dy) { return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 3
 function limitOf(P, dir, defaults) {
     const d = defaults || DEFAULTS;
     let lim, src;
+    if (d.explicitOnly) {
+        const read = backward => {
+            const n = backward ? P.limB : P.limF, source = backward ? (P.src >> 2) & 3 : P.src & 3;
+            const unlimited = !!(backward ? P.unlimitedB : P.unlimitedF);
+            const conditional = (backward ? P.conditionalB : P.conditionalF) || null;
+            return {limit: !unlimited && n > 0 && (source === SRC.NUM || conditional) ? n : null, unlimited, conditional, inferred: false, variable: source === SRC.VAR && !unlimited && !conditional, src: source};
+        };
+        const forward = read(false), backward = read(true);
+        if (dir !== 0) return dir > 0 ? forward : backward;
+        if (P.flags & F.ONEWAY) return forward;
+        return JSON.stringify(forward) === JSON.stringify(backward) ? forward : {limit:null, unlimited:false, conditional:null, inferred:false, variable:true, src:SRC.NONE};
+    }
     if (dir >= 0) { lim = P.limF; src = P.src & 3; } else { lim = P.limB; src = (P.src >> 2) & 3; }
     if (dir === 0 && P.limF !== P.limB) {
         // the direction is not known yet and the two ways differ: the lower one, and only if both are tagged
@@ -150,7 +162,7 @@ class Matcher {
         const r = Object.assign({ state, limit: null, inferred: false, variable: false, way: 0, piece: -1, cls: -1, flags: 0, dir: 0, dist: null, heading: this.heading, candidates: 0 }, extra || {});
         if (c) {
             const L = limitOf(c.P, c.dir, this.defaults);
-            Object.assign(r, { limit: L.limit, inferred: L.inferred, variable: L.variable, way: c.P.way, piece: c.P.id, cls: c.P.cls, flags: c.P.flags, dir: c.dir, dist: c.dist });
+            Object.assign(r, { limit: L.limit, unlimited: !!L.unlimited, conditional: L.conditional || null, inferred: L.inferred, variable: L.variable, way: c.P.way, piece: c.P.id, cls: c.P.cls, flags: c.P.flags, dir: c.dir, dist: c.dist });
             const fx = this.fixes && this.fixes.get(c.P.way);
             if (fx) this._fixed(r, c, fx, L);
         }
@@ -165,7 +177,7 @@ class Matcher {
         if ((!fx.f || fx.f === tagged(1)) && (oneway || !fx.b || fx.b === tagged(-1))) { this.fixes.remove(c.P.way, 'the map has it now'); return; }
         const v = c.dir > 0 ? fx.f : c.dir < 0 ? fx.b : fx.f === fx.b ? fx.f : 0;
         if (!v) return;
-        Object.assign(r, { limit: v, inferred: false, variable: false, corrected: true, mapLimit: L.limit, mapInferred: L.inferred });
+        Object.assign(r, { limit: v, unlimited: false, conditional: null, inferred: false, variable: false, corrected: true, mapLimit: L.limit, mapInferred: L.inferred });
     }
 
     _update(fix, at) {
