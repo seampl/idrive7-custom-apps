@@ -179,6 +179,12 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
             }
         }
     }
+    const radarLayout=signLayout(110,{limit:120,conditional:{limit:100,plate:'WET'},camera:'350 m',pillLeft:true});
+    check(radarLayout.mainX===radarLayout.w-55 && radarLayout.condX<radarLayout.mainX,'map camera and conditional signs extend left of primary sign');
+    const radar=drawSign(80,{size:110,scale:2,camera:'350 m',pillLeft:true});
+    let amber=false;
+    for(let i=0;i<radar.px.length;i+=4) if(radar.px[i]===246 && radar.px[i+1]===185 && radar.px[i+2]===74 && radar.px[i+3]===255){amber=true;break;}
+    check(amber,'amber camera badge rendered');
     const beforeNone=got.filter(g=>g.t==='F' && g.ref===hl.ref).length;
     out.update({limit:null,unlimited:true},Date.now());
     await wait(150);
