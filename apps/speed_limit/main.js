@@ -39,7 +39,7 @@ const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to 
 const { canHold } = require('./stationary_hold');
 const { TomTom, validKey, readUsbKey } = require('./tomtom');
 const KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
-const { PhonePair } = require('./phone_pair');
+const { PhonePair, pairingLinkRows } = require('./phone_pair');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
 const DRIVE_LOG_PER_MIN = 40;   // the drive log's most lines a minute (a road that flips back and forth)
 
@@ -472,6 +472,15 @@ mgu.run({
             once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
             once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
             once('pairCode2',pairCode2,()=>ui.text('SL_TT_CODE2',pairCode2));
+            const link = engine.pair.code && engine.pair.active ? engine.pair.url : '';
+            const rows = pairingLinkRows(link);
+            const fields = ['SL_TT_LINK', 'SL_TT_LINK_HELP'].concat([1,2,3,4,5].map(i => 'SL_TT_LINK_' + i));
+            const values = [link, 'If cut off: join the next lines without spaces'].concat(rows);
+            fields.forEach((id, i) => {
+                const value = link ? values[i] || '' : '';
+                once(id + ':text', value, () => ui.text(id, value || '-'));
+                once(id + ':visible', !!value, () => ui.visible(id, !!value));
+            });
             const gps=engine.fix?'GPS: '+engine.fix.source+' / '+Math.round(engine.fix.age/1000)+' s old':'GPS: no fresh position';
             once('gps',gps,()=>ui.text('SL_GPS',gps));
             once('log', s.get('driveLog') !== false, () => ui.checked('SL_LOG', s.get('driveLog') !== false));
