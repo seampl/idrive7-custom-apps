@@ -26,6 +26,7 @@ const { LimitPack } = require('./limitpack');
 const { Matcher } = require('./matcher');
 const { Position, DemoDrive } = require('./position');
 const { Cameras, camText } = require('./cameras');
+const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
 const { Outputs, TARGETS } = require('./outputs');
 const { Fixes } = require('./fixes');
 const { unmerc } = require('./limitpack');
@@ -79,14 +80,18 @@ class Engine {
         this.cams = null;
         this.cameraRegion = null;
         this.camera = null;             // { dist, ms } of the one ahead
+        this.cameraDir = bg.dataDir || '.';
+        this.lufop = null; this.lufopInfo = 'Not loaded'; this.lufopImport = '';
+        this.cameraHeading = new CameraHeading();
         this.listeners = [];
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
             if (k === 'dataSource') { this.tomtom.stop(); this._decide(Date.now()); }
             if (k === 'cameras' && this.settings.get('cameras') !== 'warn') {
-                this.camera = null; this.cams = null; this.cameraRegion = null;
+                this.camera = null; this.cams = null; this.cameraRegion = null; this.cameraHeading.reset();
                 this._decide(Date.now());
             }
+            if (k === 'cameraPotential') { this.camera = null; this._decide(Date.now()); }
             if (/^def/.test(k) && this.matcher) this.matcher.setDefaults(this.defaults());
             if (this.active) this.outputs.update(this.outputView(Date.now()), Date.now());
             this._changed();
@@ -136,6 +141,7 @@ class Engine {
                 this.cams = null; this.cameraRegion = null;
                 if (this.demoOn) this.demo = new DemoDrive(this.pack, { way: this.settings.get('demoWay'), speed: this.settings.get('demoSpeed') });
             } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); this.active = false; return; }
+            this.loadLufop();
             if (!this.demoOn) this.position.start().catch((e) => this.log.warn('position: ' + e));
             this.outputs.start();
             this._schedule(0);
@@ -149,10 +155,26 @@ class Engine {
             if (this.pack) this.pack.close();
             this.pack = null; this.matcher = null; this.demo = null; this.cams = null; this.camera = null; this.cameraRegion = null;
             this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
+            this.lufop = null; this.cameraHeading.reset();
             this.stationaryLimit = null;
             this.preview = null;
             this.mapState = 'Idle'; this.coverage = [];
         }
+        this._changed();
+    }
+
+    loadLufop() {
+        const loaded=loadCameraPack(this.cameraDir,__dirname);
+        this.lufop=loaded.pack;
+        this.lufopInfo=loaded.pack ? loaded.pack.count+' records / '+loaded.pack.meta.fileDates.join(', ')+' / '+loaded.location : 'Not installed';
+        if(loaded.errors.length){this.lufopInfo+=' / read error';this.log.warn('Lufop: '+loaded.errors.join('; '));}
+        this.log.info('Lufop: '+this.lufopInfo);
+    }
+
+    importLufop() {
+        if(!this.pair.parked())return;
+        try{importUsb(this.cameraDir);this.loadLufop();this.lufopImport='Imported';}
+        catch(e){this.lufopImport=String(e.message||e).slice(0,100);}
         this._changed();
     }
 
@@ -213,6 +235,11 @@ class Engine {
         } else {
             this.cams = null; this.cameraRegion = null;
         }
+        if (this.settings.get('cameras') === 'warn' && !this.demo) {
+            const heading=this.cameraHeading.update(this.fix,this.speed,now);
+            const extra=this.lufop&&this.lufop.ahead(this.fix,heading,this.settings.get('cameraPotential')===true);
+            this.camera=chooseCamera(this.camera,extra);
+        } else this.cameraHeading.reset();
         this._decide(now);
         this.outputs.update(this.outputView(now), now);
         if (this.settings.get('driveLog') !== false) this._driveLog(now);
@@ -225,7 +252,7 @@ class Engine {
         const lim = o => !o ? '-' : (o.unlimited ? 'none' : o.limit || '-') + (o.conditional ? ' / ' + (o.conditional.unlimited ? 'none' : o.conditional.limit) + ' @ ' + o.conditional.plate : '') + (o.corrected ? 'c' : o.inferred ? 'd' : '');
         const mode = this.settings.get('dataSource') || 'osm';
         const network = mode === 'osm' ? 'offline' : this.tomtom.status;
-        const key = this.mapState + ' [' + this.coverage.join(', ') + '] ' + mode + ' ' + network + ' / ' + (r ? r.state + ' way ' + (r.way || '-') + ' ' + lim(r) : 'none') + ' shown ' + lim(v) + (v && v.camera ? ' cam' : '');
+        const key = this.mapState + ' [' + this.coverage.join(', ') + '] ' + mode + ' ' + network + ' / ' + (r ? r.state + ' way ' + (r.way || '-') + ' ' + lim(r) : 'none') + ' shown ' + lim(v) + (v && v.camera ? ' cam '+(this.camera&&this.camera.source||'OSM')+' '+(this.camera&&this.camera.kind||'') : '');
         if (this.tomtom.status === 'Requesting' && mode !== 'osm') return;
         if (key === this.drive.key) return;
         const minute = Math.floor(now / 60000);
@@ -354,7 +381,7 @@ class Engine {
         }
         // the camera's distance in the pill beside the sign (with "---" when no limit is known)
         if (this.camera) {
-            const camera = camText(this.camera.dist);
+            const camera = (this.camera.potential ? '? ' : '') + camText(this.camera.dist);
             this.view = this.view ? Object.assign({}, this.view, { camera }) : { limit: null, unknown: true, inferred: false, over: false, camera };
         }
     }
@@ -505,6 +532,12 @@ mgu.run({
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
             once('cameraData', cameraDataText(engine), () => ui.text('SL_CAM_DATA', cameraDataText(engine)));
+            once('lufopInfo',engine.lufopInfo,()=>ui.text('SL_LUFOP_INFO','Lufop: '+engine.lufopInfo));
+            once('lufopImport',engine.lufopImport,()=>ui.text('SL_LUFOP_IMPORT_STATUS',engine.lufopImport||'-'));
+            once('lufopPotential',s.get('cameraPotential')===true,()=>ui.checked('SL_LUFOP_POTENTIAL',s.get('cameraPotential')===true));
+            once('lufopParked',engine.pair.parked(),()=>ui.enabled('SL_LUFOP_IMPORT',engine.pair.parked()));
+            const cam=engine.camera, cameraSource=cam?'Camera: '+(cam.source||'OSM')+(cam.kind?' / '+cam.kind:'')+(cam.potential?' / possible':''):'Camera: -';
+            once('cameraSource',cameraSource,()=>ui.text('SL_CAM_SOURCE',cameraSource));
             once('road', roadText(engine), () => ui.text('SL_ROAD', roadText(engine)));
             const mode=Math.max(0,SOURCES.indexOf(s.get('dataSource')));
             once('dataSource',mode,()=>ui.selected('SL_SOURCE',mode));
@@ -561,6 +594,8 @@ mgu.run({
         ui.onClick('SL_OVER', (ev) => { const v = OVER[ev.row]; if (v != null) { done.over = ev.row; s.set('overspeed', v); } });
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
         ui.onClick('SL_CAMS', (ev) => { const v = CAMS[ev.row]; if (v) { done.cams = ev.row; s.set('cameras', v); } });
+        ui.onClick('SL_LUFOP_POTENTIAL',()=>s.set('cameraPotential',s.get('cameraPotential')!==true));
+        ui.onClick('SL_LUFOP_IMPORT',()=>{engine.importLufop();render();});
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });
         ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
         ui.onClick('SL_TT_CONFIG',()=>{

@@ -48,7 +48,7 @@ jobs:
           build_map franche-comte-trip "Franche-Comte trip" "$root/france/franche-comte" franche-comte "5.65,46.50,7.25,47.85" --include-cameras
           build_map switzerland-west "Western Switzerland" "$root/switzerland" switzerland "5.85,45.95,7.70,47.70" --include-cameras
           build_map alps-north "Northern French Alps" "$root/france/rhone-alpes" rhone-alpes "5.55,45.75,7.15,46.65" --include-cameras
-          map_bytes() { stat -c %s apps/speed_limit/*.pack | awk '{s+=$1} END{print s}'; }
+          map_bytes() { stat -c %s apps/speed_limit/{alsace,franche-comte-trip,switzerland-west,alps-north}.pack | awk '{s+=$1} END{print s}'; }
           if [ "$(map_bytes)" -gt 32000000 ]; then
             echo "Map budget exceeded; narrow the French alternative to the Belfort-Pontarlier corridor"
             build_map franche-comte-trip "Franche-Comte trip" "$root/france/franche-comte" franche-comte "6.05,46.65,7.25,47.85" --include-cameras

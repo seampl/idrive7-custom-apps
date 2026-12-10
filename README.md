@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.35 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.36 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -173,3 +173,5 @@ The Alpine trip map build adds regional extracts for western Switzerland, Franch
 Enable Speed cameras > Warn for the amber distance badge. The number of imported OSM camera entries is shown in settings, not an estimate of real-world coverage. Parked camera previews are marked TEST.
 
 For QR-free Speed Limit pairing, open the dedicated `docs/speed-limit.html` page on this fork's GitHub Pages site (enable Pages for this branch, `/docs`, if needed). Enter the two code lines as one 32-character code, or paste the complete fallback link; paste the TomTom key into the page, not into GitHub. It encrypts the key in the phone browser and sends only ciphertext through ntfy. The app must remain open and parked. The page never stores the API key. Sign digits use the existing high-resolution bold numeric atlas.
+
+Speed Limit can read the independent Lufop European camera database from a bundled `lufop-cameras.pack` or from a parked USB import. Its search is independent of OSM road matching and internet access. Enable Speed cameras > Warn; possible/historical locations are opt-in and marked `?`. Camera positions are approximate and do not determine the road speed limit. Data: Lufop.net and OpenStreetMap contributors — ODbL 1.0. See [Lufop database](SPEED-LIMIT-LUFOP.md).

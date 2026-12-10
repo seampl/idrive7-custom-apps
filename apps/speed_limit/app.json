@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page.",
-  "version": "1.0.35",
+  "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page. Independent Lufop offline camera database with parked USB import and optional potential locations.",
+  "version": "1.0.36",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -87,6 +87,36 @@
           "text",
           "SL_CAM_DATA",
           "OSM cameras: -"
+        ],
+        [
+          "text",
+          "SL_LUFOP_INFO",
+          "Lufop: Not loaded"
+        ],
+        [
+          "text",
+          "SL_CAM_SOURCE",
+          "Camera: -"
+        ],
+        [
+          "checkbox",
+          "SL_LUFOP_POTENTIAL",
+          "Warn also for possible camera locations"
+        ],
+        [
+          "button",
+          "SL_LUFOP_IMPORT",
+          "Import Lufop pack from USB (parked)"
+        ],
+        [
+          "text",
+          "SL_LUFOP_IMPORT_STATUS",
+          "-"
+        ],
+        [
+          "text",
+          "SL_LUFOP_LICENSE",
+          "Lufop.net / OSM, ODbL 1.0"
         ],
         [
           "button",
@@ -820,6 +850,13 @@
           "TomTom only"
         ]
       ],
+      "hidden": true
+    },
+    {
+      "key": "cameraPotential",
+      "label": "Possible camera locations",
+      "type": "bool",
+      "default": false,
       "hidden": true
     }
   ],

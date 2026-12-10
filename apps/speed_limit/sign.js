@@ -73,7 +73,7 @@ function signWidth(size, camera) {
     if (!camera) return size;
     const P = pill(size);
     if (!measure) measure = new Canvas(1, 1);
-    const tw = measure.textWidth('400 m', P.ts, { literal: true, font: 'bold' });
+    const tw = measure.textWidth(String(camera).charAt(0)==='?'?'? 400 m':'400 m', P.ts, { literal: true, font: 'bold' });
     return Math.ceil(P.gx + P.g * 0.62 + 2 + tw + P.h * 0.38);
 }
 

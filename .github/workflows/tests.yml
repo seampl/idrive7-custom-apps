@@ -47,9 +47,10 @@ jobs:
           node kit/tools/test_speed_limit_trip.js
           rm -f apps/speed_limit/georgia.pack
           node kit/tools/test_speed_limit_trip.js apps/speed_limit
+          node kit/tools/test_lufop_pack.js
           test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
-          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north)\.pack$' | wc -l)" -eq 0
-          test "$(git ls-files 'apps/speed_limit/*.pack' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north|lufop-cameras)\.pack$' | wc -l)" -eq 0
+          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: node kit/tools/test_zh.js
       - run: node kit/renderd/test/test_gate_apps.js
@@ -85,9 +86,67 @@ jobs:
           node kit/tools/test_speed_limit_alsace.js apps/speed_limit/alsace.pack
           node kit/tools/test_speed_limit_trip.js
           node kit/tools/test_speed_limit_trip.js apps/speed_limit
+          node kit/tools/test_lufop_pack.js
           test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
-          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north)\.pack$' | wc -l)" -eq 0
+          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north|lufop-cameras)\.pack$' | wc -l)" -eq 0
           test "$(git ls-files 'apps/speed_limit/*.pack' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+      - run: node kit/tools/test_speed_limit_outputs.js
+      - run: python3 kit/tools/test_pack_sli.py
+      # its PC tools: the OpenStreetMap review list, the monthly map's comparison and version bump
+      - run: python3 kit/tools/test_speed_limit_tools.py
+      - run: rm -f apps/speed_limit/georgia.pack
+      - run: node kit/tools/test_zh.js
+      - run: python3 kit/tools/test_zh.py
+      - run: node kit/renderd/test/test_gate_apps.js
+ | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+      - run: node kit/tools/test_speed_limit_outputs.js
+      - run: node kit/tools/test_zh.js
+      - run: node kit/renderd/test/test_gate_apps.js
+
+  pc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # the phone pages' library (WebCrypto, as in the phone's browser) against the car's modules
+      - run: node kit/tools/test_carlink.js
+      - run: node kit/tools/test_spotify.js
+      - run: node kit/tools/test_spotify_auth.js
+      - run: node kit/tools/test_afterglow.js
+      - run: node kit/tools/test_diag_options.js
+      - run: node kit/tools/test_copilot_signals.js
+      - run: node kit/tools/test_copilot_engines.js
+      - run: node kit/tools/test_copilot_cancel.js
+      - name: Restore upstream Georgia regression fixture when absent
+        run: |
+          if [ ! -f apps/speed_limit/georgia.pack ]; then
+            git fetch --depth=1 origin 190168b5c6b6d1ef4c8ed7d566c3fda9abc0fe01
+            git show FETCH_HEAD:apps/speed_limit/georgia.pack > apps/speed_limit/georgia.pack
+          fi
+      - run: node kit/tools/test_speed_limit.js
+      - name: Regional speed-limit checks
+        run: |
+          node kit/tools/test_speed_limit_alsace.js apps/speed_limit/alsace.pack
+          node kit/tools/test_speed_limit_trip.js
+          node kit/tools/test_speed_limit_trip.js apps/speed_limit
+          node kit/tools/test_lufop_pack.js
+          test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
+          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north|lufop-cameras)\.pack$' | wc -l)" -eq 0
+          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+      - run: node kit/tools/test_speed_limit_outputs.js
+      - run: python3 kit/tools/test_pack_sli.py
+      # its PC tools: the OpenStreetMap review list, the monthly map's comparison and version bump
+      - run: python3 kit/tools/test_speed_limit_tools.py
+      - run: rm -f apps/speed_limit/georgia.pack
+      - run: node kit/tools/test_zh.js
+      - run: python3 kit/tools/test_zh.py
+      - run: node kit/renderd/test/test_gate_apps.js
+ | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: python3 kit/tools/test_pack_sli.py
       # its PC tools: the OpenStreetMap review list, the monthly map's comparison and version bump

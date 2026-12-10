@@ -522,10 +522,12 @@ def build(app_id, language='en'):
         map_dir = os.path.join(APPS, app_id)
         maps = sorted(f for f in os.listdir(map_dir) if f.endswith('.pack'))
         allowed = {'alsace.pack', 'franche-comte-trip.pack', 'switzerland-west.pack', 'alps-north.pack'}
-        if 'alsace.pack' not in maps or not set(maps) <= allowed:
+        if 'alsace.pack' not in maps or not set(maps) <= allowed | {'lufop-cameras.pack'}:
             raise ValueError('Unexpected Speed Limit maps')
-        if sum(os.path.getsize(os.path.join(map_dir, name)) for name in maps) > 32000000:
+        if sum(os.path.getsize(os.path.join(map_dir, name)) for name in maps if name in allowed) > 32000000:
             raise ValueError('Speed Limit map data exceeds 32 MB')
+        if 'lufop-cameras.pack' in maps and os.path.getsize(os.path.join(map_dir, 'lufop-cameras.pack')) > 3000000:
+            raise ValueError('Lufop camera data exceeds 3 MB')
     # app code
     adir = os.path.join(APPS, app_id)
     for f in sorted(os.listdir(adir)):
