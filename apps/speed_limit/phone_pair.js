@@ -67,7 +67,7 @@ class PhonePair {
             this.session = session;
             this.active = true;
             this.url = PAGE + '?channel=' + session.channel + '#k=' + session.secret;
-            this.status = this.code ? 'Open link on phone (3 min)' : 'Scan QR, then Custom API';
+            this.status = this.code ? 'Enter both code lines on phone (3 min)' : 'Scan QR, then Custom API';
             this.stream = new deps.RelayStream({ get: deps.tls && deps.tls.get, log: this.log });
             this.stream.start(session.channel, 'all', item => {
                 if (!this.active || this.session !== session) return;

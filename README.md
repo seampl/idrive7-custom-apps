@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.33 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.34 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -171,3 +171,5 @@ Speed Limit displays explicit `maxspeed=none` as the no-numeric-limit sign and a
 The Alpine trip map build adds regional extracts for western Switzerland, Franche-Comte and the northern French Alps, alongside Alsace. The extracts retain local roads within their selected areas; total committed map data is capped at 32 MB. The trip map build includes OSM speed-camera data in each region. The update is published only after the new maps pass validation.
 
 Enable Speed cameras > Warn for the amber distance badge. The number of imported OSM camera entries is shown in settings, not an estimate of real-world coverage. Parked camera previews are marked TEST.
+
+For QR-free Speed Limit pairing, open the dedicated `docs/speed-limit.html` page on this fork's GitHub Pages site (enable Pages for this branch, `/docs`, if needed). Enter the two code lines as one 32-character code, or paste the complete fallback link; paste the TomTom key into the page, not into GitHub. It encrypts the key in the phone browser and sends only ciphertext through ntfy. The app must remain open and parked. The page never stores the API key. Sign digits use the existing high-resolution bold numeric atlas.

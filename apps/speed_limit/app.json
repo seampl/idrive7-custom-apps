@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews.",
-  "version": "1.0.33",
+  "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page.",
+  "version": "1.0.34",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -141,17 +141,32 @@
         [
           "button",
           "SL_TT_CONFIG",
-          "Configure via phone (QR)"
-        ],
-        [
-          "button",
-          "SL_TT_TEXT_PAIR",
-          "Show phone link (no QR)"
+          "Pair via phone (no QR)"
         ],
         [
           "text",
           "SL_TT_PHONE",
           "Closed"
+        ],
+        [
+          "text",
+          "SL_TT_PAGE",
+          "-"
+        ],
+        [
+          "text",
+          "SL_TT_CODE",
+          "Secure QR pairing - internet required"
+        ],
+        [
+          "text",
+          "SL_TT_CODE2",
+          "-"
+        ],
+        [
+          "button",
+          "SL_TT_TEXT_PAIR",
+          "Show fallback phone link"
         ],
         [
           "text",
@@ -186,16 +201,6 @@
         [
           "text",
           "SL_TT_LINK_5",
-          "-"
-        ],
-        [
-          "text",
-          "SL_TT_CODE",
-          "Secure QR pairing - internet required"
-        ],
-        [
-          "text",
-          "SL_TT_CODE2",
           "-"
         ],
         [

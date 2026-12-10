@@ -44,10 +44,11 @@ function paintSign(c, cx, cy, r, limit, opts) {
         c.circle(cx, cy, r, WHITE);
         c.arc(cx, cy, r * 0.82, r, 0, 360, o.inferred ? GREY : RED);
     }
-    const t = String(limit), maxSize = r * (t.length >= 3 ? 0.94 : 1.18);
-    const width = c.textWidth(t, maxSize, {literal:true, font:'bold'});
-    const sz = width > r * 1.43 ? maxSize * r * 1.43 / width : maxSize;
-    c.text(t, cx, cy + sz * 0.36, sz, o.over ? WHITE : BLACK, { literal: true, font: 'bold', align: 'center' });
+    const t = String(limit), maxSize = r * (t.length >= 3 ? 1.02 : 1.25);
+    const style = {literal:true, font:'gear', align:'center'};
+    const width = c.textWidth(t, maxSize, style);
+    const sz = width > r * 1.53 ? maxSize * r * 1.53 / width : maxSize;
+    c.text(t, cx, cy + sz * 0.36, sz, o.over ? WHITE : BLACK, style);
     if (o.inferred && !o.over) c.circle(cx, cy + r * 0.56, Math.max(2, r * 0.07), GREY);
 }
 
@@ -82,9 +83,9 @@ function signLayout(size, o) {
     const cameraW = signWidth(size, o.camera);
     const conditional = o.conditional;
     const base = !conditional || o.limit != null || o.unlimited;
-    const side = base ? Math.round(size * 0.84) : size;
+    const side = base ? Math.round(size * 0.92) : size;
     const gap = Math.max(4, Math.round(size * 0.07));
-    const plateH = Math.round(side * 0.30);
+    const plateH = Math.round(side * 0.36);
     const plateW = conditional ? Math.max(side, Math.ceil(measurePlate(conditional.plate, plateH))) : 0;
     const extra = conditional && base ? gap + plateW : 0;
     const width = base ? cameraW + extra : cameraW + plateW - size;

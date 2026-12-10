@@ -179,6 +179,10 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
             }
         }
     }
+    const {paintSign}=require(path.join(js,'sign'));
+    const fontsUsed=[]; const surface={circle(){},arc(){},textWidth(t,s,o){fontsUsed.push(o.font);return s;},text(t,x,y,s,c,o){fontsUsed.push(o.font);}};
+    paintSign(surface,55,55,53,120,{});
+    check(fontsUsed.length===2 && fontsUsed.every(f=>f==='gear'),'high resolution bold numerical atlas used for signs');
     const radarLayout=signLayout(110,{limit:120,conditional:{limit:100,plate:'WET'},camera:'350 m',pillLeft:true});
     check(radarLayout.mainX===radarLayout.w-55 && radarLayout.condX<radarLayout.mainX,'map camera and conditional signs extend left of primary sign');
     const radar=drawSign(80,{size:110,scale:2,camera:'350 m',pillLeft:true});

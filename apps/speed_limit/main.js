@@ -502,7 +502,7 @@ mgu.run({
             once('manualCount', enteredKey.length + '|' + manualStatus, () => ui.text('SL_KEY_COUNT', 'Entered: ' + enteredKey.length + ' characters' + (manualStatus ? ' / ' + manualStatus : '')));
             once('manualChar', selectedChar, () => ui.selected('SL_KEY_CHAR', KEY_CHARS.indexOf(selectedChar)));
             const pairStatus=engine.pair.status, pairCode=engine.pair.code
-                ? 'Code: ' + engine.pair.code.slice(0,16).toUpperCase() : 'Secure pairing - internet required';
+                ? engine.pair.code.slice(0,16).toUpperCase() : 'Secure pairing - internet required';
             const pairCode2=engine.pair.code ? engine.pair.code.slice(16).toUpperCase() : '-';
             once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
             once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
@@ -510,12 +510,15 @@ mgu.run({
             const link = engine.pair.code && engine.pair.active ? engine.pair.url : '';
             const rows = pairingLinkRows(link);
             const fields = ['SL_TT_LINK', 'SL_TT_LINK_HELP'].concat([1,2,3,4,5].map(i => 'SL_TT_LINK_' + i));
-            const values = [link, 'If cut off: join the next lines without spaces'].concat(rows);
+            const values = [link, 'Fallback link: join the next lines without spaces'].concat(rows);
             fields.forEach((id, i) => {
                 const value = link ? values[i] || '' : '';
                 once(id + ':text', value, () => ui.text(id, value || '-'));
                 once(id + ':visible', !!value, () => ui.visible(id, !!value));
             });
+            const phonePage = engine.pair.code && engine.pair.active ? 'https://seampl.github.io/idrive7-custom-apps/speed-limit.html' : '';
+            once('phonePage', phonePage, () => ui.text('SL_TT_PAGE',phonePage || '-'));
+            once('phonePageVisible', !!phonePage, () => ui.visible('SL_TT_PAGE',!!phonePage));
             const gps=engine.fix?'GPS: '+engine.fix.source+' / '+Math.round(engine.fix.age/1000)+' s old':'GPS: no fresh position';
             once('gps',gps,()=>ui.text('SL_GPS',gps));
             once('log', s.get('driveLog') !== false, () => ui.checked('SL_LOG', s.get('driveLog') !== false));
@@ -537,7 +540,7 @@ mgu.run({
         ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
         ui.onClick('SL_TT_CONFIG',()=>{
             if (!engine.pair.parked()) { engine.pair.status='Stop car first (speed must be available)'; render(); return; }
-            if (engine.pair.open()) ui.open('SL_PAIR');
+            engine.pair.open(true); render();
             else render();
         });
         ui.onClick('SL_TT_TEXT_PAIR',()=>{engine.pair.open(true);render();});
