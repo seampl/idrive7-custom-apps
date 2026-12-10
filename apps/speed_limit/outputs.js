@@ -21,7 +21,7 @@
  * connection: cluster-render releases the surfaces at once.
  */
 const { ClusterRender } = require('./crclient');
-const { drawSign, signWidth } = require('./sign');
+const { drawSign, signLayout } = require('./sign');
 
 const TARGETS = {
     hud: { w: 800, h: 480, cx: 175, cy: 290, size: 'hudSize', x: 'hudX', y: 'hudY', def: 88 },
@@ -82,14 +82,14 @@ class Outputs {
 
     /** Where the picture goes: the sign centred on its place, a camera pill (width W) running on to its right, or on
      * the phone map to its left (clear of the car's arrow, TARGETS pillLeft). */
-    _where(t, camera) {
+    _where(t, view) {
         const s = this.settings, T = TARGETS[t];
-        const size = Number(s.get(T.size)) || T.def, W = signWidth(size, camera);
+        const size = Number(s.get(T.size)) || T.def;
+        const L = signLayout(size, Object.assign({},view,{pillLeft:!!T.pillLeft}));
         const dx = Number(s.get(T.x)) || 0, dy = Number(s.get(T.y)) || 0;
-        const left = T.pillLeft ? W - size : 0;
-        const x = Math.max(0, Math.min(T.w - W, Math.round(T.cx + dx - size / 2 - left)));
-        const y = Math.max(0, Math.min(T.h - size, Math.round(T.cy + dy - size / 2)));
-        return { size, W, x, y };
+        const x = Math.max(0, Math.min(T.w - L.w, Math.round(T.cx + dx - L.mainX)));
+        const y = Math.max(0, Math.min(T.h - L.h, Math.round(T.cy + dy - size/2)));
+        return {size,W:L.w,H:L.h,x,y};
     }
 
     _wanted(t) {
@@ -109,23 +109,23 @@ class Outputs {
         if (!cr || !cr.ready) return;
         ['hud', 'map', 'panel'].forEach((t) => {
             let L = this.layers[t];
-            const show = !!(this.view && (this.view.limit || this.view.unknown) && this._wanted(t));
+            const show = !!(this.view && (this.view.limit || this.view.unknown || this.view.unlimited || this.view.conditional) && this._wanted(t) && !(this.view.preview && t === 'hud'));
             if (!show) {
                 if (L && L.visible) { cr.set(L.ref, { visible: 0 }); L.visible = false; }
                 return;
             }
-            const cam = this.view.camera || '', w = this._where(t, cam);
+            const cam = this.view.camera || '', w = this._where(t, this.view);
             // the pixels only when the picture changes (limit, size, default, over, the camera's distance step): not
             // on every tick
-            const key = [this.view.limit, w.size, !!this.view.inferred, !!this.view.over, cam].join(':');
+            const key = JSON.stringify([this.view.limit,w.size,!!this.view.inferred,!!this.view.over,cam,!!this.view.unlimited,this.view.conditional||null,!!this.view.preview]);
             const scale = t === 'hud' ? 1 : 2;
-            const sign = L && L.size === w.size && L.W === w.W && L.key === key ? null
-                : drawSign(this.view.limit, { size: w.size * scale, inferred: this.view.inferred, over: this.view.over, camera: cam, pillLeft: !!TARGETS[t].pillLeft });
-            if (L && (L.size !== w.size || L.W !== w.W)) { cr.drop(L.ref); L = null; }      // (a camera came or went)
+            const sign = L && L.size === w.size && L.W === w.W && L.H === w.H && L.key === key ? null
+                : drawSign(this.view.limit, Object.assign({},this.view,{size:w.size,scale,pillLeft:!!TARGETS[t].pillLeft}));
+            if (L && (L.size !== w.size || L.W !== w.W || L.H !== w.H)) { cr.drop(L.ref); L = null; }      // (a camera came or went)
             const yld = t === 'hud' && this.settings.get('hudKeep') ? 0 : 1;
             if (!L) {
-                const ref = cr.image({ target: t, class: 'overlay', z: t === 'panel' ? 41 : 20, ...(t === 'panel' ? { contend: 0 } : {}), x: w.x, y: w.y, w: w.W, h: w.size, iw: sign.w, ih: sign.h, fps: 4, visible: 1, yield: yld });
-                L = this.layers[t] = { ref, size: w.size, W: w.W, x: w.x, y: w.y, key: '', visible: true, yld };
+                const ref = cr.image({ target: t, class: 'overlay', z: t === 'panel' ? 41 : 20, ...(t === 'panel' ? { contend: 0 } : {}), x: w.x, y: w.y, w: w.W, h: w.H, iw: sign.w, ih: sign.h, fps: 4, visible: 1, yield: yld });
+                L = this.layers[t] = { ref, size: w.size, W: w.W, H: w.H, x: w.x, y: w.y, key: '', visible: true, yld };
             } else {
                 if (L.x !== w.x || L.y !== w.y) { cr.set(L.ref, { x: w.x, y: w.y }); L.x = w.x; L.y = w.y; }
                 if (L.yld !== yld) { cr.set(L.ref, { yield: yld }); L.yld = yld; }
