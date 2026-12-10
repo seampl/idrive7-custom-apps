@@ -52,11 +52,9 @@ function limitOf(P, dir, defaults) {
     if (dir === 0 && P.limF !== P.limB) {
         // the direction is not known yet and the two ways differ: the lower one, and only if both are tagged
         const sf = P.src & 3, sb = (P.src >> 2) & 3;
-        if (d.explicitOnly) return { limit: null, inferred: false, variable: false, src: SRC.NONE };
         if ((sf === SRC.NUM || sf === SRC.ZONE) && (sb === SRC.NUM || sb === SRC.ZONE)) return { limit: Math.min(P.limF, P.limB), inferred: false, variable: false, src: sf };
         lim = 0; src = SRC.NONE;
     }
-    if (d.explicitOnly) return { limit: src === SRC.NUM && lim > 0 ? lim : null, inferred: false, variable: src === SRC.VAR, src };
     if ((src === SRC.NUM || src === SRC.ZONE) && lim > 0) return { limit: lim, inferred: false, variable: false, src };
     let def;
     if (P.cls === 7) def = d.living;
