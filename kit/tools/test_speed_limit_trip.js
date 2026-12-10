@@ -164,3 +164,13 @@ assert.deepStrictEqual(pair.pairingLinkRows(pp.url), []);
 assert(spec.screens[0].items.some(i => i[1] === 'SL_TT_LINK'));
 for (let i=1;i<=5;i++) assert(spec.screens[0].items.some(row => row[1] === 'SL_TT_LINK_'+i));
 console.log('PASS direct phone pairing link');
+
+const {limitOf}=require('../../apps/speed_limit/matcher');
+const special = {limF:120,limB:90,src:SRC.VAR|(SRC.NUM<<2),conditionalF:{limit:100,plate:'WET'},flags:0};
+assert.strictEqual(limitOf(special,1,{explicitOnly:true}).limit,120);
+assert.deepStrictEqual(limitOf(special,1,{explicitOnly:true}).conditional,special.conditionalF);
+assert.strictEqual(limitOf(special,-1,{explicitOnly:true}).conditional,null);
+assert.strictEqual(limitOf(special,0,{explicitOnly:true}).limit,null);
+assert.strictEqual(limitOf({limF:0,limB:0,src:SRC.VAR,unlimitedF:true,flags:1},0,{explicitOnly:true}).unlimited,true);
+assert.strictEqual(limitOf({limF:0,limB:0,src:SRC.NONE,flags:0},1,{explicitOnly:true}).unlimited,false);
+console.log('PASS special limits and directional conditions');
