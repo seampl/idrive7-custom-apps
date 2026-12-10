@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.31 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.32 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -168,4 +168,6 @@ The same button shows the complete pairing URL in the main menu, followed by sho
 
 Speed Limit displays explicit `maxspeed=none` as the no-numeric-limit sign and a supported single `maxspeed:conditional` rule beside the base limit (WET, RAIN, SNOW, FOG or a daily time range), including directional and legacy wet tags. Complex conditions remain unknown, not unconditional limits. Hybrid prefers matched offline special rules over the numeric TomTom result. The offline map currently covers Alsace only. Parked previews are marked TEST and expire after eight seconds. Rebuild the map for live special-sign data; old packs remain readable.
 
-The Alpine trip map build adds regional extracts for western Switzerland, Franche-Comte and the northern French Alps, alongside Alsace. The extracts retain local roads within their selected areas; total committed map data is capped at 32 MB. Camera data is not included in the new trip regions. The update is published only after the new maps pass validation.
+The Alpine trip map build adds regional extracts for western Switzerland, Franche-Comte and the northern French Alps, alongside Alsace. The extracts retain local roads within their selected areas; total committed map data is capped at 32 MB. The trip map build includes OSM speed-camera data in each region. The update is published only after the new maps pass validation.
+
+Enable Speed cameras > Warn for the amber distance badge. The number of imported OSM camera entries is shown in settings, not an estimate of real-world coverage. Parked camera previews are marked TEST.
