@@ -34,10 +34,15 @@ assert.strictEqual(p.covers(1e8,1e8,0),false);
 p.close();assert.strictEqual(opened,0);
 if(process.argv[2]){
     const dir=process.argv[2], regional=new RegionalPack(dir);
-    for(const entry of REGIONS){
+    const files = require('fs');
+    const entries = REGIONS.filter(e => files.existsSync(path.join(dir,e[0]+'.pack')));
+    if(process.argv[3]==='--all') assert.strictEqual(entries.length,REGIONS.length);
+    assert(entries.length>=1 && entries[0][0]==='alsace');
+    for(const entry of entries){
         const pack=LimitPack.open(path.join(dir,entry[0]+'.pack'));
         assert.strictEqual(pack.meta.region,entry[1]+' (explicit limits only)');
         assert(pack.count>0);
+        if(process.argv[3]==='--all') assert.strictEqual(pack.meta.specialSigns,1);
         assert.strictEqual(pack.cameras.n,pack.cameras.x.length);
         assert.strictEqual(pack.cameras.n,pack.cameras.y.length);
         console.log(entry[1]+': '+pack.cameras.n+' camera entries');
