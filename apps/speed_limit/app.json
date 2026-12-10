@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions.",
-  "version": "1.0.27",
+  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing.",
+  "version": "1.0.28",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -114,6 +114,11 @@
           "Configure via phone (QR)"
         ],
         [
+          "button",
+          "SL_TT_TEXT_PAIR",
+          "Pair with phone code (no QR)"
+        ],
+        [
           "text",
           "SL_TT_PHONE",
           "Closed"
@@ -122,6 +127,11 @@
           "text",
           "SL_TT_CODE",
           "Secure QR pairing - internet required"
+        ],
+        [
+          "text",
+          "SL_TT_CODE2",
+          "-"
         ],
         [
           "button",
