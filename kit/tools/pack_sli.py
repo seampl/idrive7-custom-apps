@@ -41,6 +41,7 @@ import bisect
 import json
 import math
 import os
+import re
 import struct
 import sys
 import time
@@ -385,14 +386,59 @@ def parse_limit(v):
     return s, SRC_NUM
 
 
+def conditional_rule(raw):
+    if not raw:
+        return None
+    match = re.fullmatch(r'\s*([0-9]{1,3}|none)\s*@\s*(.*?)\s*', raw, re.I)
+    if not match:
+        return None
+    value, condition = match.groups()
+    limit = 255 if value.lower() == 'none' else int(value)
+    if limit != 255 and not 5 <= limit <= 250:
+        return None
+    if condition.startswith('(') and condition.endswith(')'):
+        condition = condition[1:-1].strip()
+    condition = condition.lower()
+    weather = {'wet': 1, 'rain': 2, 'snow': 3, 'fog': 4}
+    if condition in weather:
+        return limit, weather[condition], 0, 0
+    m = re.fullmatch(r'([01][0-9]|2[0-3]):([0-5][0-9])\s*-\s*([01][0-9]|2[0-3]|24):([0-5][0-9])', condition)
+    if m:
+        h1, m1, h2, m2 = map(int, m.groups())
+        if h2 == 24 and m2:
+            return None
+        start, end = h1 * 60 + m1, h2 * 60 + m2
+        if start != end:
+            return limit, 5, start, end
+    return None
+
+
+def direction_rule(t, direction):
+    value = t.get('maxspeed:' + direction, t.get('maxspeed'))
+    limit, src = parse_limit(value)
+    unlimited = (value or '').strip().lower() == 'none'
+    var = t.get('maxspeed:variable:' + direction, t.get('maxspeed:variable'))
+    raw = t.get('maxspeed:' + direction + ':conditional',
+                t.get('maxspeed:conditional:' + direction, t.get('maxspeed:conditional')))
+    wet = t.get('maxspeed:' + direction + ':wet', t.get('maxspeed:wet:' + direction, t.get('maxspeed:wet')))
+    if (var and var.strip().lower() != 'no') or (raw and wet):
+        return 0, SRC_VAR, False, None
+    if wet:
+        raw = wet + ' @ wet'
+    cond = conditional_rule(raw)
+    if raw and not cond:
+        return 0, SRC_VAR, False, None
+    if src == SRC_VAR:
+        return 0, SRC_VAR, False, None
+    if unlimited or cond:
+        return limit, SRC_VAR, unlimited, cond
+    return limit, src, False, None
+
+
 def limits(t):
     """(limF, srcF, limB, srcB) along and against the way's own direction."""
     if EXPLICIT_ONLY:
-        if any(k.startswith('maxspeed') and ('conditional' in k or 'variable' in k) for k in t):
-            return 0, SRC_VAR, 0, SRC_VAR
-        def direction(k):
-            return parse_limit(t[k]) if k in t else parse_limit(t.get('maxspeed'))
-        f, b = direction('maxspeed:forward'), direction('maxspeed:backward')
+        f, b = direction_rule(t, 'forward'), direction_rule(t, 'backward')
         return f[0], f[1], b[0], b[1]
     base = parse_limit(t.get('maxspeed'))
     if base[1] == SRC_NONE:
@@ -613,9 +659,14 @@ def compile_pack(roads, rings, places, coords, log):
     for wid, pts, t, cls in geo:
         ow, rb = oneway_of(t, cls)
         lf, sf, lb, sb = limits(t)
+        uf, cf, ub, cb = False, None, False, None
+        if EXPLICIT_ONLY:
+            lf, sf, uf, cf = direction_rule(t, 'forward')
+            lb, sb, ub, cb = direction_rule(t, 'backward')
         if ow == -1:
             pts = pts[::-1]
             lf, sf, lb, sb = lb, sb, lf, sf
+            uf, cf, ub, cb = ub, cb, uf, cf
         flags = F_ONEWAY if ow else 0
         if rb:
             flags |= F_ROUNDABOUT
@@ -630,6 +681,7 @@ def compile_pack(roads, rings, places, coords, log):
             #                 match off the street beside them (the app shows nothing there)
         if ow:
             lb, sb = 0, SRC_NONE
+            ub, cb = False, None
         src = (sf & 3) | ((sb & 3) << 2)
         pts = densify(simplify(pts, SIMPLIFY))
         stats['roads'] += 1
@@ -643,7 +695,7 @@ def compile_pack(roads, rings, places, coords, log):
                 return
             x0, y0 = int(round(cur[0][0] * 10)), int(round(cur[0][1] * 10))
             d = [(int(round(p[0] * 10)) - x0, int(round(p[1] * 10)) - y0) for p in cur[1:]]
-            pieces.append((x0, y0, d, cls, flags | (F_URBAN if u else 0), lf, lb, src, wid, cur))
+            pieces.append((x0, y0, d, cls, flags | (F_URBAN if u else 0), lf, lb, src, wid, cur, (uf, cf, ub, cb)))
 
         for i in range(1, len(pts)):
             a, b = pts[i - 1], pts[i]
@@ -719,8 +771,15 @@ def cams_section(cameras):
 def write(path, pieces, cells, grid, bbox, meta_extra, cameras=None):
     piec = bytearray(struct.pack('<I', len(pieces)))
     pnts = array('h')
-    for x0, y0, d, cls, flags, lf, lb, src, wid, _ in pieces:
-        piec += struct.pack('<iiIHBBBBBBI', x0, y0, len(pnts) // 2, len(d) + 1, cls, flags, lf, lb, src, 0, wid)
+    conditions = bytearray()
+    for i, piece in enumerate(pieces):
+        x0, y0, d, cls, flags, lf, lb, src, wid, _ = piece[:10]
+        uf, cf, ub, cb = piece[10] if len(piece) > 10 else (False, None, False, None)
+        special = (1 if uf else 0) | (2 if ub else 0) | (4 if cf else 0) | (8 if cb else 0)
+        for direction, cond in enumerate((cf, cb)):
+            if cond:
+                conditions += struct.pack('<IBBHHH', i * 2 + direction, *cond, 0)
+        piec += struct.pack('<iiIHBBBBBBI', x0, y0, len(pnts) // 2, len(d) + 1, cls, flags, lf, lb, src, special, wid)
         for dx, dy in d:
             if not (-32768 <= dx <= 32767 and -32768 <= dy <= 32767):
                 raise ValueError('piece of way %d is too long for i16 offsets' % wid)
@@ -735,9 +794,11 @@ def write(path, pieces, cells, grid, bbox, meta_extra, cameras=None):
     first.append(len(ids))
     grid_b = struct.pack('<I', len(keys)) + array('I', keys).tobytes() + first.tobytes() + ids.tobytes()
     meta = dict(meta_extra, bbox=[round(v, 6) for v in bbox], grid=grid, pieces=len(pieces), points=len(pnts) // 2,
-                cameras=len(cameras or []), attribution='© OpenStreetMap contributors (ODbL)')
+                cameras=len(cameras or []), specialSigns=1 if EXPLICIT_ONLY else 0, conditionalRules=len(conditions) // 12, attribution='© OpenStreetMap contributors (ODbL)')
     meta_b = json.dumps(meta, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     secs = [(b'META', meta_b), (b'PIEC', bytes(piec)), (b'PNTS', pnts_b), (b'GRID', grid_b), (b'CAMS', cams_section(cameras or []))]
+    if conditions:
+        secs.append((b'COND', struct.pack('<I', len(conditions) // 12) + conditions))
     off = 16 + 12 * len(secs)
     table, body = b'', b''
     for sid, data in secs:
