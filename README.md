@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.27 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.28 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -161,3 +161,5 @@ Released under GPL-3.0-or-later ([`LICENSE`](LICENSE)). The MIT notice of idrive
 Not affiliated with or endorsed by BMW AG.
 
 For TomTom configuration while parked, save only the API key in `tomtom-key.txt` at the root of a USB stick, insert it into the head unit, and select **Import tomtom-key.txt from USB**. The app copies the key to its private data directory; remove the file from the stick after a successful import.
+
+Speed Limit also supports **Pair with phone code (no QR)**: the two lines form a 32-digit hexadecimal one-time code, valid for three minutes while parked with the menu open. The phone link derives its channel and encryption key using SHA-256 of `speed-limit/channel/` and `speed-limit/key/` followed by the lowercase code; the channel uses the first 24 hex digits with the `bmw_copilot_` prefix. Treat the temporary code as private.
