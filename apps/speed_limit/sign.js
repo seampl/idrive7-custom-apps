@@ -13,12 +13,21 @@
  * the picture is then wider than tall, the sign at its left. Outside the shapes everything is transparent (on the
  * HUD, black and transparent are both see-through).
  */
-const { Canvas } = require('./kit/canvas');
+const { Canvas, ScaledCanvas } = require('./kit/canvas');
 
 const RED = '#c51e2b', GREY = '#8a9099', WHITE = '#ffffff', BLACK = '#111111';
 
 function paintSign(c, cx, cy, r, limit, opts) {
     const o = opts || {};
+    if (o.unlimited) {
+        c.circle(cx, cy, r, WHITE);
+        c.arc(cx, cy, r * 0.96, r, 0, 360, '#5d6064');
+        for (let i = -2; i <= 2; i++) {
+            const offset = i * r * 0.28, half = Math.sqrt(r * r * 0.82 - offset * offset), q = Math.SQRT1_2;
+            c.line(cx + (offset-half)*q, cy + (offset+half)*q, cx + (offset+half)*q, cy + (offset-half)*q, r * 0.115, '#44474b');
+        }
+        return;
+    }
     if (!limit) {
         // no limit known (as BMW's Speed Limit Info): the sign with three dashes, grey ring (not a sign on the road)
         c.circle(cx, cy, r, WHITE);
@@ -34,7 +43,9 @@ function paintSign(c, cx, cy, r, limit, opts) {
         c.circle(cx, cy, r, WHITE);
         c.arc(cx, cy, r * 0.82, r, 0, 360, o.inferred ? GREY : RED);
     }
-    const t = String(limit), sz = r * (t.length >= 3 ? 0.86 : 1.12);
+    const t = String(limit), maxSize = r * (t.length >= 3 ? 0.94 : 1.18);
+    const width = c.textWidth(t, maxSize, {literal:true, font:'bold'});
+    const sz = width > r * 1.43 ? maxSize * r * 1.43 / width : maxSize;
     c.text(t, cx, cy + sz * 0.36, sz, o.over ? WHITE : BLACK, { literal: true, font: 'bold', align: 'center' });
     if (o.inferred && !o.over) c.circle(cx, cy + r * 0.56, Math.max(2, r * 0.07), GREY);
 }
@@ -66,29 +77,63 @@ function signWidth(size, camera) {
 
 /** opts.pillLeft: the pill runs to the sign's left (the sign at the picture's right end), e.g. clear of the car's
  * arrow on the phone map. */
-function drawSign(limit, opts) {
-    const o = opts || {};
-    const size = Math.max(32, Math.round(o.size || 96)), W = signWidth(size, o.camera), c = new Canvas(W, size);
-    const left = !!(o.camera && o.pillLeft), sx = left ? W - size / 2 : size / 2;
-    if (o.camera) {
-        // the pill: from under the sign's inner half to the picture's far edge, 64 % of the sign's height; the camera
-        // next to the sign, the distance after it
-        const P = pill(size), fill = o.over ? RED : WHITE, ink = o.over ? WHITE : BLACK;
-        const ts = { literal: true, font: 'bold' }, text = String(o.camera);
-        if (left) {
-            c.roundRect(1, P.y, W - P.x - 1, P.h, P.h / 2, fill);
-            const gx = W - P.gx;
-            camGlyph(c, gx, size / 2, P.g, ink, fill);
-            c.text(text, gx - P.g * 0.62 - 2, size / 2 + P.ts * 0.36, P.ts, ink, Object.assign({ align: 'right' }, ts));
-        } else {
-            c.roundRect(P.x, P.y, W - P.x - 1, P.h, P.h / 2, fill);
-            camGlyph(c, P.gx, size / 2, P.g, ink, fill);
-            c.text(text, P.gx + P.g * 0.62 + 2, size / 2 + P.ts * 0.36, P.ts, ink, ts);
-        }
-    }
-    paintSign(c, sx, size / 2, size / 2 - 1.5, limit, o);
-    return { w: W, h: size, px: Buffer.from(c.d.buffer, c.d.byteOffset, c.d.length),
-        key: [limit, size, !!o.inferred, !!o.over, o.camera || '', left ? 'L' : 'R'].join(':') };
+function signLayout(size, o) {
+    const cameraW = signWidth(size, o.camera);
+    const conditional = o.conditional;
+    const base = !conditional || o.limit != null || o.unlimited;
+    const side = base ? Math.round(size * 0.84) : size;
+    const gap = Math.max(4, Math.round(size * 0.07));
+    const plateH = Math.round(side * 0.30);
+    const plateW = conditional ? Math.max(side, Math.ceil(measurePlate(conditional.plate, plateH))) : 0;
+    const extra = conditional && base ? gap + plateW : 0;
+    const width = base ? cameraW + extra : cameraW + plateW - size;
+    const height = conditional ? Math.max(size, side + gap + plateH) : size;
+    const left = !!(o.camera && o.pillLeft);
+    const mainX = (left ? cameraW - size / 2 : size / 2) + (base && conditional && !left && o.camera ? extra : 0) + (!base ? (plateW-size)/2 : 0);
+    const condX = !base ? mainX : left || !o.camera ? cameraW + gap + plateW / 2 : plateW / 2;
+    return {w:width, h:height + (o.preview ? Math.round(size*0.25) : 0), mainX, condX, base, side, gap, plateH, plateW, cameraW, left, height};
 }
 
-module.exports = { drawSign, paintSign, signWidth };
+function measurePlate(text, height) {
+    if (!measure) measure = new Canvas(1,1);
+    return measure.textWidth(String(text), height*0.62, {literal:true,font:'bold'}) + height*0.35;
+}
+
+function drawSign(limit, opts) {
+    const o = Object.assign({}, opts || {}, {limit});
+    const size = Math.max(32, Math.round(o.size || 96)), scale = o.scale || 1, L = signLayout(size, o);
+    const c = new ScaledCanvas(L.w, L.h, scale);
+    const sx = L.mainX;
+    if (o.camera) {
+        const P = pill(size), fill = o.over ? RED : WHITE, ink = o.over ? WHITE : BLACK;
+        const ts = {literal:true,font:'bold'}, text = String(o.camera);
+        const offset = sx - (L.left ? L.cameraW-size/2 : size/2);
+        if (L.left) {
+            c.roundRect(offset+1, P.y, L.cameraW-P.x-1, P.h, P.h/2, fill);
+            const gx = offset+L.cameraW-P.gx;
+            camGlyph(c,gx,size/2,P.g,ink,fill);
+            c.text(text,gx-P.g*0.62-2,size/2+P.ts*0.36,P.ts,ink,Object.assign({align:'right'},ts));
+        } else {
+            c.roundRect(offset+P.x,P.y,L.cameraW-P.x-1,P.h,P.h/2,fill);
+            camGlyph(c,offset+P.gx,size/2,P.g,ink,fill);
+            c.text(text,offset+P.gx+P.g*0.62+2,size/2+P.ts*0.36,P.ts,ink,ts);
+        }
+    }
+    if (L.base) paintSign(c,sx,size/2,size/2-1.5,limit,o);
+    if (o.conditional) {
+        const S=o.conditional, x=L.condX, side=L.side, py=side+L.gap;
+        paintSign(c,x,side/2,side/2-1.5,S.limit,{unlimited:S.unlimited});
+        c.roundRect(x-L.plateW/2,py,L.plateW,L.plateH,2,WHITE);
+        c.strokeRoundRect(x-L.plateW/2+1,py+1,L.plateW-2,L.plateH-2,2,1.3,BLACK);
+        c.text(S.plate,x,py+L.plateH*0.72,L.plateH*0.62,BLACK,{literal:true,font:'bold',align:'center'});
+    }
+    if (o.preview) {
+        c.roundRect(0,L.height,L.w,L.h-L.height,2,'#262626');
+        c.text('TEST',L.w/2,L.h-3,(L.h-L.height)*0.72,WHITE,{literal:true,font:'bold',align:'center'});
+    }
+    const cv = c.canvas;
+    return {w:cv.w,h:cv.h,px:Buffer.from(cv.d.buffer,cv.d.byteOffset,cv.d.length),
+        key:JSON.stringify([limit,size,scale,!!o.unlimited,o.conditional||null,!!o.inferred,!!o.over,o.camera||'',L.left,!!o.preview])};
+}
+
+module.exports = { drawSign, paintSign, signWidth, signLayout };
