@@ -169,6 +169,24 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
     await wait(100);
     check(got.filter((g) => g.t === 'F' && g.ref === hl.ref).length === framesNow + 1, '"---" again: nothing sent again');
 
+    const {drawSign,signLayout}=require(path.join(js,'sign'));
+    for (const size of [70,110,180]) {
+        for (const view of [{limit:null,unlimited:true},{limit:120,conditional:{limit:100,plate:'WET'}},{limit:50,conditional:{limit:30,plate:'22:00-06:00'}},{limit:null,conditional:{limit:80,plate:'RAIN'}}]) {
+            for (const camera of ['', '350 m']) for (const pillLeft of [true,false]) {
+                const opts=Object.assign({},view,{size,scale:2,camera,pillLeft});
+                const l=signLayout(size,opts), p=drawSign(view.limit,opts);
+                check(p.w===2*l.w && p.h===2*l.h && p.px.length===p.w*p.h*4,'special sign texture matches logical geometry');
+            }
+        }
+    }
+    const beforeNone=got.filter(g=>g.t==='F' && g.ref===hl.ref).length;
+    out.update({limit:null,unlimited:true},Date.now());
+    await wait(150);
+    check(got.filter(g=>g.t==='F' && g.ref===hl.ref).length===beforeNone+1,'unlimited sign sent');
+    out.update({limit:120,conditional:{limit:100,plate:'WET'}},Date.now());
+    await wait(150);
+    const dual=ops('layer').filter(m=>m.target==='hud').slice(-1)[0];
+    check(dual.w>88 && dual.h>88 && got.some(g=>g.t==='F' && g.ref===dual.ref && g.bytes===dual.iw*dual.ih*4),'dual sign with plate sent');
     out.stop();
     await wait(200);
     // (cluster-render removes a client's layers with its connection: the close is what gives the HUD and map back)
