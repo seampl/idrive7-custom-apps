@@ -394,7 +394,7 @@ def conditional_rule(raw):
         return None
     value, condition = match.groups()
     limit = 255 if value.lower() == 'none' else int(value)
-    if limit != 255 and not 5 <= limit <= 250:
+    if value.lower() != 'none' and not 5 <= limit <= 250:
         return None
     if condition.startswith('(') and condition.endswith(')'):
         condition = condition[1:-1].strip()
