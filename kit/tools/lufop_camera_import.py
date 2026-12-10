@@ -99,7 +99,7 @@ def read_osm(file):
             count, = struct.unpack_from('<I', raw)
             if len(raw) != 4 + count * 12:
                 raise ValueError('Invalid CAMS section')
-            cameras = [(x / 10, y / 10) for x, y, _, _ in struct.iter_unpack('<iiH2x', raw[4:])]
+            cameras = [(x / 10, y / 10) for x, y, _ in struct.iter_unpack('<iiH2x', raw[4:])]
         return meta, cameras
 
 
