@@ -89,8 +89,9 @@ function signLayout(size, o) {
     const width = base ? cameraW + extra : cameraW + plateW - size;
     const height = conditional ? Math.max(size, side + gap + plateH) : size;
     const left = !!(o.camera && o.pillLeft);
-    const mainX = (left ? cameraW - size / 2 : size / 2) + (base && conditional && !left && o.camera ? extra : 0) + (!base ? (plateW-size)/2 : 0);
-    const condX = !base ? mainX : left || !o.camera ? cameraW + gap + plateW / 2 : plateW / 2;
+    const condLeft = !!(base && conditional && (!left && (o.camera || o.pillLeft)));
+    const mainX = (left ? cameraW - size / 2 : size / 2) + (condLeft ? extra : 0) + (!base ? (plateW-size)/2 : 0);
+    const condX = !base ? mainX : condLeft ? plateW / 2 : cameraW + gap + plateW / 2;
     return {w:width, h:height + (o.preview ? Math.round(size*0.25) : 0), mainX, condX, base, side, gap, plateH, plateW, cameraW, left, height};
 }
 
