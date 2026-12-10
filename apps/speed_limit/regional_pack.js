@@ -1,15 +1,19 @@
 'use strict';
 const path = require('path');
+const fs = require('fs');
 const { LimitPack, merc } = require('./limitpack');
 const STRIDE = 4294967296;
 const REGIONS = [
-    ['alsace', 'Alsace']
+    ['alsace', 'Alsace'],
+    ['franche-comte-trip', 'Franche-Comte trip'],
+    ['switzerland-west', 'Western Switzerland'],
+    ['alps-north', 'Northern French Alps']
 ];
 
 class RegionalPack {
     constructor(dir, open, regions) {
         this.open = open || LimitPack.open;
-        this.maps = (regions || REGIONS).map((region) => {
+        this.maps = (regions || REGIONS.filter((r,i) => i === 0 || fs.existsSync(path.join(dir,r[0]+'.pack')))).map((region) => {
             const file = path.join(dir, region[0] + '.pack');
             const p = this.open(file);
             try {
