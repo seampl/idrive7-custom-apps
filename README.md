@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.26 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.27 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -159,3 +159,5 @@ Built on [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossg
 Released under GPL-3.0-or-later ([`LICENSE`](LICENSE)). The MIT notice of idrive7-apps is kept in [`LICENSE.MIT`](LICENSE.MIT) and ships with every app package. `kit/renderd` keeps its own licence files.
 
 Not affiliated with or endorsed by BMW AG.
+
+For TomTom configuration while parked, save only the API key in `tomtom-key.txt` at the root of a USB stick, insert it into the head unit, and select **Import tomtom-key.txt from USB**. The app copies the key to its private data directory; remove the file from the stick after a successful import.
