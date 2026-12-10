@@ -434,6 +434,13 @@ function fixesText(e) {
     return 'Corrections: ' + (n ? n + (n === 1 ? ' road' : ' roads') + ' (kept by updates)' : 'none');
 }
 
+function cameraDataText(e) {
+    const counts = e.meta && e.meta.cameraCounts;
+    if (!counts) return 'OSM cameras: no map data';
+    const total = Object.keys(counts).reduce((n,k) => n + counts[k], 0);
+    return 'OSM cameras: ' + (e.region && Object.prototype.hasOwnProperty.call(counts,e.region) ? counts[e.region] + ' in ' + e.region : total + ' across installed regions');
+}
+
 function mapText(e) {
     return e.meta ? 'Map: ' + (e.region || 'no match') + ' / OpenStreetMap, ODbL' : 'Map: -';
 }
@@ -483,6 +490,7 @@ mgu.run({
             once('limit', lim, () => ui.text('SL_LIMIT', lim));
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
+            once('cameraData', cameraDataText(engine), () => ui.text('SL_CAM_DATA', cameraDataText(engine)));
             once('road', roadText(engine), () => ui.text('SL_ROAD', roadText(engine)));
             const mode=Math.max(0,SOURCES.indexOf(s.get('dataSource')));
             once('dataSource',mode,()=>ui.selected('SL_SOURCE',mode));
@@ -516,6 +524,8 @@ mgu.run({
         }
 
         // the HMI moves a drop-down's choice and the slider itself: only the setting follows
+        ui.onClick('SL_PREVIEW_CAM', () => engine.previewSign({limit:80, camera:'350 m'}));
+        ui.onClick('SL_PREVIEW_CAM_WET', () => engine.previewSign({limit:120, conditional:{limit:100,plate:'WET'}, camera:'350 m'}));
         ui.onClick('SL_PREVIEW_NONE', () => engine.previewSign({limit:null, unlimited:true}));
         ui.onClick('SL_PREVIEW_WET', () => engine.previewSign({limit:120, conditional:{limit:100, plate:'WET'}}));
         ui.onClick('SL_PREVIEW_TIME', () => engine.previewSign({limit:50, conditional:{limit:30, plate:'22:00-06:00'}}));
