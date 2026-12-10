@@ -22,7 +22,7 @@ class RegionalPack {
                 return { file, label: region[1], meta: p.meta, bounds: [lo[0], lo[1], hi[0], hi[1]], pack: null };
             } finally { p.close(); }
         });
-        this.meta = { region: this.maps.map((m) => m.label).join(', ') };
+        this.meta = { region: this.maps.map(m => m.label).join(', '), cameraCounts: this.maps.reduce((out,m) => {out[m.label] = Number(m.meta.cameras) || 0; return out;}, {}) };
         this.cameras = { n: 0, x: [], y: [], dir: [], ms: [] };
     }
     _covers(m, x, y, margin) {
