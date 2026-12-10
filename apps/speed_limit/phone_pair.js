@@ -12,6 +12,10 @@ function sessionFromCode(code) {
     return { channel: PREFIX + hash('channel').slice(0, 24), secret: hash('key') };
 }
 
+function pairingLinkRows(url) {
+    return typeof url === 'string' && url ? url.match(/.{1,36}/g) : [];
+}
+
 class PhonePair {
     constructor(save, changed, parked, log, deps) {
         this.save = save;
@@ -63,7 +67,7 @@ class PhonePair {
             this.session = session;
             this.active = true;
             this.url = PAGE + '?channel=' + session.channel + '#k=' + session.secret;
-            this.status = this.code ? 'Enter code on phone (3 min)' : 'Scan QR, then Custom API';
+            this.status = this.code ? 'Open link on phone (3 min)' : 'Scan QR, then Custom API';
             this.stream = new deps.RelayStream({ get: deps.tls && deps.tls.get, log: this.log });
             this.stream.start(session.channel, 'all', item => {
                 if (!this.active || this.session !== session) return;
@@ -105,4 +109,4 @@ class PhonePair {
     }
 }
 
-module.exports = { PhonePair, PAGE, sessionFromCode };
+module.exports = { PhonePair, PAGE, sessionFromCode, pairingLinkRows };
