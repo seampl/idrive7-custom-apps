@@ -5,6 +5,8 @@
 """
 import os
 import sys
+import subprocess
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pack_sli as P  # noqa: E402
@@ -58,6 +60,34 @@ check(P.direction_rule({'maxspeed':'50','maxspeed:forward:conditional':'30 @ wet
 check(P.direction_rule({'maxspeed':'120','maxspeed:conditional':'80 @ wet; 60 @ snow'}, 'forward'), (0,P.SRC_VAR,False,None), 'unsupported compound condition not guessed')
 check(P.direction_rule({'maxspeed':'80','maxspeed:conditional':'none @ (20:00-22:00)'}, 'forward'), (80,P.SRC_VAR,False,(255,5,1200,1320)), 'conditional no limit')
 check(P.direction_rule({'maxspeed':'100','maxspeed:wet':'80'}, 'forward'), (100,P.SRC_VAR,False,(80,1,0,0)), 'legacy wet')
+check(P.conditional_rule('255 @ wet'), None, '255 is not an unlimited numeric speed')
+with tempfile.TemporaryDirectory() as tmp:
+    file = os.path.join(tmp, 'special.pack')
+    roads = [
+        (1, [1, 2], {'highway':'primary', 'maxspeed':'120', 'maxspeed:conditional':'100 @ wet'}, 2),
+        (2, [3, 4], {'highway':'motorway', 'maxspeed':'none', 'oneway':'yes'}, 0),
+        (3, [5, 6], {'highway':'primary', 'maxspeed':'50', 'maxspeed:backward:conditional':'30 @ (22:00-06:00)', 'oneway':'-1'}, 2),
+    ]
+    coordinates = {1:(1000,1000),2:(1100,1000),3:(1000,1100),4:(1100,1100),5:(1000,1200),6:(1100,1200)}
+    pieces, cells, grid, bbox, stats = P.compile_pack(roads, [], [], lambda refs: [coordinates[n] for n in refs], lambda s: None)
+    P.write(file, pieces, cells, grid, bbox, {'region':'fixture'})
+    reader = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', 'apps', 'speed_limit', 'limitpack.js'))
+    matcher = os.path.join(os.path.dirname(reader), 'matcher.js')
+    subprocess.run(['node', '-e', """
+const assert=require('assert'), {LimitPack}=require(process.argv[1]), {limitOf}=require(process.argv[2]);
+const pack=LimitPack.open(process.argv[3]), d={explicitOnly:true};
+assert.strictEqual(pack.meta.specialSigns,1);
+assert.strictEqual(pack.meta.conditionalRules,3);
+const byWay={};
+for(let i=0;i<pack.count;i++){const p=pack.piece(i);byWay[p.way]=p;}
+assert.strictEqual(limitOf(byWay[1],1,d).limit,120);
+assert.deepStrictEqual(limitOf(byWay[1],-1,d).conditional,{limit:100,unlimited:false,plate:'WET'});
+assert.strictEqual(limitOf(byWay[2],1,d).unlimited,true);
+assert.strictEqual(limitOf(byWay[2],-1,d).unlimited,false);
+assert.deepStrictEqual(limitOf(byWay[3],1,d).conditional,{limit:30,unlimited:false,plate:'22:00-06:00'});
+assert.strictEqual(limitOf(byWay[3],-1,d).conditional,null);
+pack.close();
+""", reader, matcher, file], check=True)
 P.EXPLICIT_ONLY = False
 
 # one-way
