@@ -15,7 +15,7 @@
  */
 const { Canvas } = require('./kit/canvas');
 
-const RED = '#d0021b', GREY = '#8a9099', WHITE = '#ffffff', BLACK = '#111111';
+const RED = '#c51e2b', GREY = '#8a9099', WHITE = '#ffffff', BLACK = '#111111';
 
 function paintSign(c, cx, cy, r, limit, opts) {
     const o = opts || {};
@@ -32,9 +32,9 @@ function paintSign(c, cx, cy, r, limit, opts) {
         c.arc(cx, cy, r * 0.8, r * 0.86, 0, 360, WHITE);
     } else {
         c.circle(cx, cy, r, WHITE);
-        c.arc(cx, cy, r * 0.8, r, 0, 360, o.inferred ? GREY : RED);
+        c.arc(cx, cy, r * 0.82, r, 0, 360, o.inferred ? GREY : RED);
     }
-    const t = String(limit), sz = r * (t.length >= 3 ? 0.78 : 1.0);
+    const t = String(limit), sz = r * (t.length >= 3 ? 0.86 : 1.12);
     c.text(t, cx, cy + sz * 0.36, sz, o.over ? WHITE : BLACK, { literal: true, font: 'bold', align: 'center' });
     if (o.inferred && !o.over) c.circle(cx, cy + r * 0.56, Math.max(2, r * 0.07), GREY);
 }
