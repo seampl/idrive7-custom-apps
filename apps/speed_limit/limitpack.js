@@ -154,11 +154,35 @@ class LimitPack {
         return out;
     }
 
+    _conditional(i, backward) {
+        const s = this.sec.COND, P = this.p;
+        if (!s || s.len < 4) return null;
+        const key = i * 2 + (backward ? 1 : 0);
+        let lo = 0, hi = Math.min(P.u32(s.off), Math.floor((s.len - 4) / 12)) - 1;
+        while (lo <= hi) {
+            const mid = (lo + hi) >>> 1, off = s.off + 4 + mid * 12, k = P.u32(off);
+            if (k < key) { lo = mid + 1; continue; }
+            if (k > key) { hi = mid - 1; continue; }
+            const value = P.u8(off + 4), type = P.u8(off + 5);
+            if ((value < 5 || value > 250) && value !== 255) return null;
+            const fmt = n => ('0' + Math.floor(n / 60)).slice(-2) + ':' + ('0' + n % 60).slice(-2);
+            const start = P.u16(off + 6), end = P.u16(off + 8);
+            const plate = type === 5 && start < 1440 && end <= 1440 && start !== end
+                ? fmt(start) + '-' + fmt(end) : ['','WET','RAIN','SNOW','FOG'][type];
+            return plate ? {limit: value === 255 ? null : value, unlimited: value === 255, plate} : null;
+        }
+        return null;
+    }
+
     piece(i) {
         const P = this.p, o = this.pieceBase + i * REC;
+        const special = this.meta.specialSigns === 1 ? P.u8(o + 19) : 0;
         return {
             id: i, x0: P.i32(o), y0: P.i32(o + 4), pt: P.u32(o + 8), n: P.u16(o + 12),
             cls: P.u8(o + 14), flags: P.u8(o + 15), limF: P.u8(o + 16), limB: P.u8(o + 17), src: P.u8(o + 18), way: P.u32(o + 20),
+            unlimitedF: !!(special & 1), unlimitedB: !!(special & 2),
+            conditionalF: special & 4 ? this._conditional(i, false) : null,
+            conditionalB: special & 8 ? this._conditional(i, true) : null,
         };
     }
 
