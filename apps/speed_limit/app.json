@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs.",
-  "version": "1.0.26",
+  "description": "TomTom online speed limits with optional offline Alsace fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions.",
+  "version": "1.0.27",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -127,6 +127,11 @@
           "button",
           "SL_TT_CANCEL",
           "Cancel pairing"
+        ],
+        [
+          "button",
+          "SL_USB_IMPORT",
+          "Import tomtom-key.txt from USB"
         ],
         [
           "header",
