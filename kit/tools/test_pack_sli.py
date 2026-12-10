@@ -49,8 +49,15 @@ P.EXPLICIT_ONLY = True
 check(P.parse_limit('50'), (50, P.SRC_NUM), 'explicit numeric limit')
 check(P.parse_limit('50;70'), (0, P.SRC_NONE), 'ambiguous values omitted')
 check(P.parse_limit('GE:urban'), (0, P.SRC_NONE), 'country zone not inferred')
-check(P.limits({'maxspeed': '50', 'maxspeed:conditional': '30 @ (wet)'}), (0, P.SRC_VAR, 0, P.SRC_VAR), 'conditional omitted')
+check(P.limits({'maxspeed': '50', 'maxspeed:conditional': '30 @ (wet)'}), (50, P.SRC_VAR, 50, P.SRC_VAR), 'conditional base kept for new reader')
 check(P.limits({'maxspeed': '50', 'maxspeed:backward': 'signals'}), (50, P.SRC_NUM, 0, P.SRC_VAR), 'variable direction not replaced')
+check(P.direction_rule({'maxspeed':'none'}, 'forward'), (0,P.SRC_VAR,True,None), 'unrestricted road')
+check(P.direction_rule({'maxspeed':'120','maxspeed:conditional':'100 @ wet'}, 'forward'), (120,P.SRC_VAR,False,(100,1,0,0)), 'base and wet')
+check(P.direction_rule({'maxspeed':'50','maxspeed:forward:conditional':'30 @ (22:00-06:00)'}, 'forward'), (50,P.SRC_VAR,False,(30,5,1320,360)), 'directional time')
+check(P.direction_rule({'maxspeed':'50','maxspeed:forward:conditional':'30 @ wet'}, 'backward'), (50,P.SRC_NUM,False,None), 'other direction unchanged')
+check(P.direction_rule({'maxspeed':'120','maxspeed:conditional':'80 @ wet; 60 @ snow'}, 'forward'), (0,P.SRC_VAR,False,None), 'unsupported compound condition not guessed')
+check(P.direction_rule({'maxspeed':'80','maxspeed:conditional':'none @ (20:00-22:00)'}, 'forward'), (80,P.SRC_VAR,False,(255,5,1200,1320)), 'conditional no limit')
+check(P.direction_rule({'maxspeed':'100','maxspeed:wet':'80'}, 'forward'), (100,P.SRC_VAR,False,(80,1,0,0)), 'legacy wet')
 P.EXPLICIT_ONLY = False
 
 # one-way
