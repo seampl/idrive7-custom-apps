@@ -6,6 +6,12 @@ const PAGE = 'https://hexlay.github.io/idrive7-custom-apps/copilot.html';
 const PREFIX = 'bmw_copilot_';
 const TTL = 180000;
 
+function sessionFromCode(code) {
+    if (!/^[0-9a-f]{32}$/.test(code)) throw Error('Invalid pairing code');
+    const hash = label => crypto.createHash('sha256').update('speed-limit/' + label + '/' + code).digest('hex');
+    return { channel: PREFIX + hash('channel').slice(0, 24), secret: hash('key') };
+}
+
 class PhonePair {
     constructor(save, changed, parked, log, deps) {
         this.save = save;
@@ -16,6 +22,7 @@ class PhonePair {
         this.active = false;
         this.status = 'Closed';
         this.url = '';
+        this.code = '';
         this.stream = null;
         this.timer = null;
         this.session = null;
@@ -29,11 +36,12 @@ class PhonePair {
         this.stream = null;
         this.session = null;
         this.url = '';
+        this.code = '';
         this.status = status || 'Closed';
         this.changed();
     }
 
-    open() {
+    open(withCode) {
         this.close();
         if (!this.parked()) {
             this.status = 'Stop car first (speed must be available)';
@@ -46,15 +54,16 @@ class PhonePair {
                 RelayStream: require('./kit/relay_stream').RelayStream,
                 tls: require('./kit/tls_dates')
             };
-            const session = {
+            this.code = withCode === true ? crypto.randomBytes(16).toString('hex') : '';
+            const keys = this.code ? sessionFromCode(this.code) : {
                 channel: PREFIX + crypto.randomBytes(12).toString('hex'),
-                secret: crypto.randomBytes(32).toString('hex'),
-                fresh: new deps.link.Freshness()
+                secret: crypto.randomBytes(32).toString('hex')
             };
+            const session = Object.assign(keys, { fresh: new deps.link.Freshness() });
             this.session = session;
             this.active = true;
             this.url = PAGE + '?channel=' + session.channel + '#k=' + session.secret;
-            this.status = 'Scan QR, then Custom API';
+            this.status = this.code ? 'Enter code on phone (3 min)' : 'Scan QR, then Custom API';
             this.stream = new deps.RelayStream({ get: deps.tls && deps.tls.get, log: this.log });
             this.stream.start(session.channel, 'all', item => {
                 if (!this.active || this.session !== session) return;
@@ -96,4 +105,4 @@ class PhonePair {
     }
 }
 
-module.exports = { PhonePair, PAGE };
+module.exports = { PhonePair, PAGE, sessionFromCode };
