@@ -45,12 +45,18 @@ jobs:
             rm "$src" "$src.md5"
           }
           build_map alsace Alsace "$root/france/alsace" alsace "" --include-cameras
-          build_map franche-comte-trip "Franche-Comte trip" "$root/france/franche-comte" franche-comte "5.25,46.15,7.25,47.85" --include-cameras
-          build_map switzerland-west "Western Switzerland" "$root/switzerland" switzerland "5.85,45.95,8.0,47.7" --include-cameras
-          build_map alps-north "Northern French Alps" "$root/france/rhone-alpes" rhone-alpes "5.0,45.75,7.15,46.65" --include-cameras
+          build_map franche-comte-trip "Franche-Comte trip" "$root/france/franche-comte" franche-comte "5.65,46.50,7.25,47.85" --include-cameras
+          build_map switzerland-west "Western Switzerland" "$root/switzerland" switzerland "5.85,45.95,7.70,47.70" --include-cameras
+          build_map alps-north "Northern French Alps" "$root/france/rhone-alpes" rhone-alpes "5.55,45.75,7.15,46.65" --include-cameras
+          map_bytes() { stat -c %s apps/speed_limit/*.pack | awk '{s+=$1} END{print s}'; }
+          if [ "$(map_bytes)" -gt 32000000 ]; then
+            echo "Map budget exceeded; narrow the French alternative to the Belfort-Pontarlier corridor"
+            build_map franche-comte-trip "Franche-Comte trip" "$root/france/franche-comte" franche-comte "6.05,46.65,7.25,47.85" --include-cameras
+          fi
           stat -c '%n %s' apps/speed_limit/*.pack
+          echo "Total offline map bytes: $(map_bytes)"
           test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
-          test "$(stat -c %s apps/speed_limit/*.pack | awk '{s+=$1} END{print s}')" -le 32000000
+          test "$(map_bytes)" -le 32000000
       - name: Validate regional matching and map files
         run: |
           node --check apps/speed_limit/main.js
