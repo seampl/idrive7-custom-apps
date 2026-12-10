@@ -15,6 +15,7 @@
  */
 const { Canvas, ScaledCanvas } = require('./kit/canvas');
 
+const AMBER = '#f6b94a';
 const RED = '#c51e2b', GREY = '#8a9099', WHITE = '#ffffff', BLACK = '#111111';
 
 function paintSign(c, cx, cy, r, limit, opts) {
@@ -89,7 +90,7 @@ function signLayout(size, o) {
     const width = base ? cameraW + extra : cameraW + plateW - size;
     const height = conditional ? Math.max(size, side + gap + plateH) : size;
     const left = !!(o.camera && o.pillLeft);
-    const condLeft = !!(base && conditional && (!left && (o.camera || o.pillLeft)));
+    const condLeft = !!(base && conditional && (o.camera || o.pillLeft));
     const mainX = (left ? cameraW - size / 2 : size / 2) + (condLeft ? extra : 0) + (!base ? (plateW-size)/2 : 0);
     const condX = !base ? mainX : condLeft ? plateW / 2 : cameraW + gap + plateW / 2;
     return {w:width, h:height + (o.preview ? Math.round(size*0.25) : 0), mainX, condX, base, side, gap, plateH, plateW, cameraW, left, height};
@@ -106,7 +107,7 @@ function drawSign(limit, opts) {
     const c = new ScaledCanvas(L.w, L.h, scale);
     const sx = L.mainX;
     if (o.camera) {
-        const P = pill(size), fill = o.over ? RED : WHITE, ink = o.over ? WHITE : BLACK;
+        const P = pill(size), fill = AMBER, ink = BLACK;
         const ts = {literal:true,font:'bold'}, text = String(o.camera);
         const offset = sx - (L.left ? L.cameraW-size/2 : size/2);
         if (L.left) {
