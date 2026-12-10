@@ -152,3 +152,15 @@ pp.close();
 assert.throws(()=>pair.sessionFromCode('bad'));
 assert(spec.screens[0].items.some(i=>i[1]==='SL_TT_TEXT_PAIR'));
 console.log('PASS QR-free pairing session');
+
+parked=true;
+assert(pp.open(true));
+const rows = pair.pairingLinkRows(pp.url);
+assert(rows.length <= 5 && rows.every(row => row.length <= 36));
+assert.strictEqual(rows.join(''), pp.url);
+assert.strictEqual(new (require('url').URL)(rows.join('')).hash, '#k=' + pair.sessionFromCode(pp.code).secret);
+pp.close();
+assert.deepStrictEqual(pair.pairingLinkRows(pp.url), []);
+assert(spec.screens[0].items.some(i => i[1] === 'SL_TT_LINK'));
+for (let i=1;i<=5;i++) assert(spec.screens[0].items.some(row => row[1] === 'SL_TT_LINK_'+i));
+console.log('PASS direct phone pairing link');
