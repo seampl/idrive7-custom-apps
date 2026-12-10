@@ -466,9 +466,12 @@ mgu.run({
             if (enteredKey && !engine.pair.parked()) resetEntry();
             once('manualCount', enteredKey.length + '|' + manualStatus, () => ui.text('SL_KEY_COUNT', 'Entered: ' + enteredKey.length + ' characters' + (manualStatus ? ' / ' + manualStatus : '')));
             once('manualChar', selectedChar, () => ui.selected('SL_KEY_CHAR', KEY_CHARS.indexOf(selectedChar)));
-            const pairStatus=engine.pair.status, pairCode='Secure QR pairing - internet required';
+            const pairStatus=engine.pair.status, pairCode=engine.pair.code
+                ? 'Code: ' + engine.pair.code.slice(0,16).toUpperCase() : 'Secure pairing - internet required';
+            const pairCode2=engine.pair.code ? engine.pair.code.slice(16).toUpperCase() : '-';
             once('pairStatus',pairStatus,()=>ui.text('SL_TT_PHONE',pairStatus));
             once('pairCode',pairCode,()=>ui.text('SL_TT_CODE',pairCode));
+            once('pairCode2',pairCode2,()=>ui.text('SL_TT_CODE2',pairCode2));
             const gps=engine.fix?'GPS: '+engine.fix.source+' / '+Math.round(engine.fix.age/1000)+' s old':'GPS: no fresh position';
             once('gps',gps,()=>ui.text('SL_GPS',gps));
             once('log', s.get('driveLog') !== false, () => ui.checked('SL_LOG', s.get('driveLog') !== false));
@@ -488,6 +491,7 @@ mgu.run({
             if (engine.pair.open()) ui.open('SL_PAIR');
             else render();
         });
+        ui.onClick('SL_TT_TEXT_PAIR',()=>{engine.pair.open(true);render();});
         ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
         const manual = fn => ev => {
             if (!engine.pair.parked()) { resetEntry(); manualStatus = 'Stop car first'; render(); return; }
@@ -545,7 +549,7 @@ mgu.run({
             if (timer || !ui.isVisible('MAIN')) return;
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
-        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) resetEntry(); });
+        ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); if (engine.pair.code) engine.pair.close(); } });
         setupPairScreen(ctx, engine);
         render();
 
