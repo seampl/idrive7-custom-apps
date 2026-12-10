@@ -521,10 +521,11 @@ def build(app_id, language='en'):
     if app_id == 'speed_limit':
         map_dir = os.path.join(APPS, app_id)
         maps = sorted(f for f in os.listdir(map_dir) if f.endswith('.pack'))
-        if maps != ['alsace.pack']:
-            raise ValueError('Speed Limit test build requires exactly one Alsace map')
-        if os.path.getsize(os.path.join(map_dir, maps[0])) > 10000000:
-            raise ValueError('Speed Limit test map exceeds 10 MB')
+        allowed = {'alsace.pack', 'franche-comte-trip.pack', 'switzerland-west.pack', 'alps-north.pack'}
+        if 'alsace.pack' not in maps or not set(maps) <= allowed:
+            raise ValueError('Unexpected Speed Limit maps')
+        if sum(os.path.getsize(os.path.join(map_dir, name)) for name in maps) > 32000000:
+            raise ValueError('Speed Limit map data exceeds 32 MB')
     # app code
     adir = os.path.join(APPS, app_id)
     for f in sorted(os.listdir(adir)):
