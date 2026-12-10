@@ -37,7 +37,7 @@ const TICK_MS = 500;            // driving: twice a second
 const STILL_MS = 2000;          // standing still (a light, a jam): every 2 s
 const BOOT_WAIT_MS = 5000;      // at start-up, the time the power state has to arrive before the app runs without it
 const { canHold } = require('./stationary_hold');
-const { TomTom, validKey } = require('./tomtom');
+const { TomTom, validKey, readUsbKey } = require('./tomtom');
 const KEY_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 const { PhonePair } = require('./phone_pair');
 const ACTIVE = { 7: true, 8: true, 10: true, 12: true };
@@ -497,6 +497,14 @@ mgu.run({
         ui.onClick('SL_KEY_ADD', manual(() => { if (enteredKey.length < 128) enteredKey += selectedChar; manualStatus = ''; }));
         ui.onClick('SL_KEY_DEL', manual(() => { enteredKey = enteredKey.slice(0, -1); manualStatus = ''; }));
         ui.onClick('SL_KEY_CLEAR', manual(resetEntry));
+        ui.onClick('SL_USB_IMPORT', manual(() => {
+            try {
+                engine.tomtom.save(readUsbKey());
+                s.set('dataSource', 'hybrid');
+                resetEntry(); manualStatus = 'USB key saved';
+                engine.tomtom.tick(engine.fix, engine.speed, engine.res && engine.res.way, Date.now());
+            } catch (e) { manualStatus = ['USB unreadable','Invalid USB key file','Invalid USB key format','Multiple different USB keys','tomtom-key.txt not found'].indexOf(e.message) >= 0 ? e.message : 'USB import failed'; }
+        }));
         ui.onClick('SL_KEY_SAVE', manual(() => {
             if (!validKey(enteredKey)) { manualStatus = 'Invalid key format'; return; }
             try {
@@ -550,7 +558,7 @@ function setupPairScreen(ctx, engine) {
     let cachedUrl = '', matrix = null;
     const draw = () => {
         const p = engine.pair;
-        const cv = ctx.canvas(1600, 520);
+        const cv = new (require('./kit/canvas').Canvas)(1600, 520);
         cv.clear('#10151b');
         if (p.url !== cachedUrl) {
             cachedUrl = p.url;
@@ -576,20 +584,25 @@ function setupPairScreen(ctx, engine) {
             : [p.url ? 'QR unavailable. Try again.' : p.status, 'Alternatively enter the API key manually in the main menu.'];
         cv.text('TomTom API key', x, 95, 48, '#ffffff', { font: 'bold', literal: true });
         lines.forEach((line, i) => cv.text(line, x, 175 + i * 58, 31, '#d7e1ed', { literal: true }));
+        if (ui._invalidate) ui._invalidate();
         return ui.image('SL_PAIR_GFX', cv);
     };
     const refresh = () => Promise.resolve().then(draw).catch(() => ctx.log.warn('pair screen: draw failed'));
+    let resend = null;
+    const stopResend = () => { if (resend) clearTimeout(resend); resend = null; };
+    const repeat = () => { if (!ui.isVisible('SL_PAIR')) return; refresh(); resend = setTimeout(repeat, 2000); };
     ui.onVisible((name, visible) => {
         if (name !== 'SL_PAIR') return;
-        if (visible) refresh();
+        if (visible) { stopResend(); repeat(); }
         else {
+            stopResend();
             cachedUrl = ''; matrix = null;
             if (engine.pair.active) engine.pair.close();
         }
     });
     ui.onClick('SL_PAIR_BACK', () => { engine.pair.close(); ui.close('SL_PAIR'); });
     ui.onClick('SL_PAIR_RETRY', () => { engine.pair.open(); refresh(); });
-    ctx.loop('SL_PAIR', 2, refresh, { maxFps: 2 });
+
 }
 
 /* ---------- the QR screen: the app's log as codes to photograph (qrlog.js), for a report without SSH ----------
