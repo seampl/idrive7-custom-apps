@@ -58,6 +58,8 @@ class TomTom {
         this.file=path.join(dir,'tomtom_auth.json');
         this.key=null; this.result=null; this.last=null; this.pending=null;
         this.status='Not configured'; this.next=0; this.count=0; this.generation=0;
+        this.httpCount=0; this.networkErrors=0; this.okCount=0;
+        this.dns='-'; this.tls='-'; this.http='-';
         try { const k=JSON.parse(fs.readFileSync(this.file,'utf8')).key; if(validKey(k)) {this.key=k;this.status='Ready';} } catch(e) {}
     }
     save(key) {
@@ -72,6 +74,7 @@ class TomTom {
         this.generation++; if(this.pending) {this.pending.abort();this.pending=null;}
         this.result=null;this.last=null;this.next=0;
         this.status=this.key?'Ready':'Not configured';
+        this.dns='-'; this.tls='-'; this.http='-';
     }
     force() { if(this.pending)return; this.next=0;this.last=null;this.result=null;this.status=this.key?'Ready':'Not configured'; }
     tick(fix,speed,way,now) {
@@ -85,6 +88,7 @@ class TomTom {
         }
         const generation=this.generation, queryFix=Object.assign({},fix);
         this.last={at:now,fix:queryFix,way};this.count++;this.status='Requesting';
+        this.dns='Pending';this.tls='-';this.http='-';
         const hd=Number.isFinite(fix.heading)&&speed>=2?'&heading='+((fix.heading%360+360)%360).toFixed(1):'';
         const query='/search/2/reverseGeocode/'+fix.lat.toFixed(6)+','+fix.lon.toFixed(6)+'.json?returnSpeedLimit=true&radius=50'+hd+'&key='+encodeURIComponent(this.key);
         let req, timeout, done=false;
@@ -92,10 +96,14 @@ class TomTom {
             if(done)return;done=true;clearTimeout(timeout);
             if(generation!==this.generation)return;
             this.pending=null;this.status=status;this.result=result||null;
+            if (/^(Network|Timeout)/.test(status)) this.networkErrors++;
+            if (status==='OK') this.okCount++;
             this.next=Date.now()+(backoff||0);
         };
         try {
             req=https.request({hostname:'api.tomtom.com',port:443,path:query,method:'GET',agent:false,headers:{accept:'application/json'}},res=>{
+                if(generation!==this.generation || done){res.resume();return;}
+                this.dns='OK';this.tls='OK';this.http=String(res.statusCode);this.httpCount++;
                 let body='', bytes=0;
                 res.on('data',chunk=>{
                     bytes+=chunk.length;
@@ -110,7 +118,20 @@ class TomTom {
                 });
             });
             this.pending=req;
-            req.on('error',e=>finish('Network: '+(e&&typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'ERROR'),null,30000));
+            const live=()=>generation===this.generation&&!done;
+            req.on('socket',socket=>{
+                socket.on('lookup',err=>{if(live())this.dns=err?'Failed':'OK';});
+                socket.on('connect',()=>{if(live()){this.dns='OK';this.tls='Pending';}});
+                socket.on('secureConnect',()=>{if(live()){this.dns='OK';this.tls='OK';}});
+            });
+            req.on('error',e=>{
+                const code=e&&typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'ERROR';
+                if(live()){
+                    if(code==='EAI_AGAIN'||code==='ENOTFOUND')this.dns='Failed';
+                    else if(this.tls==='Pending')this.tls='Failed';
+                }
+                finish('Network: '+code,null,30000);
+            });
             timeout=setTimeout(()=>{finish('Timeout',null,30000);req.abort();},8000);
             req.end();
         }catch(e){finish('Network error',null,30000);}

@@ -87,6 +87,7 @@ class Matcher {
         this.heading = null;
         this.lastFixAt = 0;
         this.misses = 0;
+        this.scan = null;
     }
 
     _heading(fix) {
@@ -109,6 +110,7 @@ class Matcher {
     _candidates(fix, heading) {
         const gs = groundScale(fix.y), rM = this.radius / gs;
         const ids = this.pack.near(fix.x, fix.y, rM), out = [];
+        this.scan = { pieces: ids.length, nearby: 0, nearest: null, accepted: 0 };
         const slow = fix.speed != null && fix.speed < 12;
         for (let k = 0; k < ids.length; k++) {
             const P = this.pack.piece(ids[k]);
@@ -123,7 +125,9 @@ class Matcher {
                 if (d2 < best) { best = d2; bx = dx; by = dy; bu = uRaw; bi = i; }
             }
             const dist = Math.sqrt(best) * gs;
+            if (this.scan.nearest === null || dist < this.scan.nearest) this.scan.nearest = dist;
             if (dist > this.radius) continue;
+            this.scan.nearby++;
             // how far the car is past the piece's end (start, driven against it): a road it has left at a junction
             const segM = Math.hypot(bx, by) * gs;
             const pastEnd = bi === pts.length - 2 && bu > 1 ? (bu - 1) * segM : 0;
@@ -143,11 +147,13 @@ class Matcher {
             if (P.flags & F.LINK) score += 2;
             out.push({ P, dir, dist, diff, score, past: past > 2 });
         }
+        this.scan.accepted = out.length;
         out.sort((a, b) => a.score - b.score);
         return out;
     }
 
     update(fix, now) {
+        this.scan = null;
         const t0 = process.hrtime();
         const at = now == null ? Date.now() : now;
         const res = this._update(fix, at);

@@ -30,6 +30,7 @@ class RegionalPack {
         return x >= b[0]-r && x <= b[2]+r && y >= b[1]-r && y <= b[3]+r;
     }
     covers(x,y,r) { return this.maps.some((m) => this._covers(m,x,y,r)); }
+    regionsAt(x,y) { return this.maps.filter(m => this._covers(m,x,y,0)).map(m => m.label); }
     _get(i) {
         const m = this.maps[i];
         if (!m) throw new Error('Unknown map index');

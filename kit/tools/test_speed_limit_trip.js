@@ -30,6 +30,13 @@ let b=matcher.update(fix(1.02),2000);
 assert.strictEqual(b.limit,80);assert.strictEqual(p.regionOf(b.piece),'B');
 assert.strictEqual(new Cameras(p.camerasFor(b.piece)).update(fix(1.02),0,2000).ms,80);
 assert.strictEqual(p.covers(0,0,0),true);
+assert.deepStrictEqual(p.regionsAt(0,0),['A']);
+assert.deepStrictEqual(p.regionsAt(1e8,1e8),[]);
+assert.deepStrictEqual(p.regionsAt(...merc(0.5,1)),['A','B']);
+const reverse=matcher.update(Object.assign(fix(0.98),{heading:90}),3000);
+assert(matcher.scan.nearby>0);
+assert.strictEqual(matcher.scan.accepted,0);
+assert(matcher.scan.nearest>=0);
 assert.strictEqual(p.covers(1e8,1e8,0),false);
 p.close();assert.strictEqual(opened,0);
 if(process.argv[2]){
@@ -127,6 +134,8 @@ console.log('PASS TomTom parser, freshness and phone pairing validation');
 const spec = require('../../apps/speed_limit/app.json');
 assert.strictEqual(spec.autostart, true);
 assert(spec.screens[0].items.some(i => i[1] === 'SL_KEY_SAVE'));
+['SL_TT_NET','SL_TT_COUNTS','SL_MAP_COVERAGE','SL_MAP_INSTALLED','SL_MAP_MATCH','SL_GPS_POS','SL_QR_SHOW'].forEach(id=>assert(spec.screens[0].items.some(i=>i[1]===id)));
+assert(spec.screens.some(s=>s.name==='SL_QR'&&s.graphic==='SL_QR_GFX'));
 
 const usbFs = require('fs'), usbOs = require('os');
 const usbTmp = usbFs.mkdtempSync(path.join(usbOs.tmpdir(), 'sli-usb-'));

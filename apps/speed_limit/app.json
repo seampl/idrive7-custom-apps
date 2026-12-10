@@ -2,7 +2,7 @@
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
   "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page.",
-  "version": "1.0.34",
+  "version": "1.0.35",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -326,8 +326,23 @@
         ],
         [
           "text",
+          "SL_TT_NET",
+          "DNS: - / TLS: - / HTTP: -"
+        ],
+        [
+          "text",
+          "SL_TT_COUNTS",
+          "Attempts: -"
+        ],
+        [
+          "text",
           "SL_GPS",
           "GPS: -"
+        ],
+        [
+          "text",
+          "SL_GPS_POS",
+          "Position: -"
         ],
         [
           "header",
@@ -447,6 +462,11 @@
           "Keep a drive log (the roads matched)"
         ],
         [
+          "button",
+          "SL_QR_SHOW",
+          "Show the log as QR codes (parked)"
+        ],
+        [
           "header",
           "SL_HEAD_MAP",
           "Map"
@@ -455,6 +475,21 @@
           "text",
           "SL_MAP",
           ""
+        ],
+        [
+          "text",
+          "SL_MAP_COVERAGE",
+          "Coverage: -"
+        ],
+        [
+          "text",
+          "SL_MAP_INSTALLED",
+          "Installed: -"
+        ],
+        [
+          "text",
+          "SL_MAP_MATCH",
+          "Segments: -"
         ]
       ]
     },
@@ -470,6 +505,30 @@
         ],
         [
           "SL_PAIR_BACK",
+          "Back"
+        ]
+      ]
+    },
+    {
+      "name": "SL_QR",
+      "kind": "canvas",
+      "title": "Log",
+      "graphic": "SL_QR_GFX",
+      "buttons": [
+        [
+          "SL_QR_PREV",
+          "Previous"
+        ],
+        [
+          "SL_QR_NEXT",
+          "Next"
+        ],
+        [
+          "SL_QR_SIZE",
+          "Size: Medium"
+        ],
+        [
+          "SL_QR_BACK",
           "Back"
         ]
       ]

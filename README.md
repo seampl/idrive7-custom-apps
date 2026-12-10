@@ -6,7 +6,7 @@ Three apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.34 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.35 | Yes | Position, speed and power state (read-only) |
 
 ## Install
 
@@ -166,7 +166,7 @@ Speed Limit also supports **Show phone link (no QR)**: the two lines form a 32-d
 
 The same button shows the complete pairing URL in the main menu, followed by short consecutive lines for displays that cut long text. Join those lines without spaces and open the URL on the phone. The existing two-line code is still available. Keep the menu open while pairing; the link disappears when the session ends.
 
-Speed Limit displays explicit `maxspeed=none` as the no-numeric-limit sign and a supported single `maxspeed:conditional` rule beside the base limit (WET, RAIN, SNOW, FOG or a daily time range), including directional and legacy wet tags. Complex conditions remain unknown, not unconditional limits. Hybrid prefers matched offline special rules over the numeric TomTom result. The offline map currently covers Alsace only. Parked previews are marked TEST and expire after eight seconds. Rebuild the map for live special-sign data; old packs remain readable.
+Speed Limit displays explicit `maxspeed=none` as the no-numeric-limit sign and a supported single `maxspeed:conditional` rule beside the base limit (WET, RAIN, SNOW, FOG or a daily time range), including directional and legacy wet tags. Complex conditions remain unknown, not unconditional limits. Hybrid prefers matched offline special rules over the numeric TomTom result. Offline packs cover Alsace and the installed regional extracts for Franche-Comte, Western Switzerland and the Northern French Alps. Coverage and road matching are shown separately in the app menu. TomTom diagnostics report DNS, TLS, HTTP and session counters. The drive log can be displayed as QR codes while parked; it includes location history and should be shared privately. Parked previews are marked TEST and expire after eight seconds. Rebuild the map for live special-sign data; old packs remain readable.
 
 The Alpine trip map build adds regional extracts for western Switzerland, Franche-Comte and the northern French Alps, alongside Alsace. The extracts retain local roads within their selected areas; total committed map data is capped at 32 MB. The trip map build includes OSM speed-camera data in each region. The update is published only after the new maps pass validation.
 

@@ -54,6 +54,7 @@ class Engine {
         this.meta = null;               // the map's META (its date, for the page), read once
         this.packError = '';
         this.region = null;
+        this.mapState = 'Idle'; this.coverage = [];
         try { const p = openRegionalPack(); this.meta = p.meta; this.log.info('map: ' + p.describe()); p.close(); } catch (e) { this.packError = String(e.message || e); this.log.error('map: ' + this.packError); }
         this.fixes = new Fixes(path.join(bg.dataDir || '.', 'corrections.json'), this.log);
         if (this.fixes.count) this.log.info('corrections: ' + this.fixes.count + (this.fixes.count === 1 ? ' road' : ' roads'));
@@ -150,6 +151,7 @@ class Engine {
             this.view = null; this.res = null; this.fix = null; this.speed = null; this.region = null;
             this.stationaryLimit = null;
             this.preview = null;
+            this.mapState = 'Idle'; this.coverage = [];
         }
         this._changed();
     }
@@ -169,11 +171,19 @@ class Engine {
         this.fix = this.demo ? this.demo.fix(now) : this.position.fix(now);
         this.speed = this.demo ? this.demo.speedKmh(now) : this.position.speedKmh(now);
         try {
-            if (!this.fix || !this.pack.covers(this.fix.x, this.fix.y, 0)) {
+            this.coverage = this.fix ? this.pack.regionsAt(this.fix.x, this.fix.y) : [];
+            if (!this.fix || !this.coverage.length) {
                 this.pack.close();
                 this.matcher.reset();
                 this.res = null;
             } else this.res = this.matcher.update(this.fix, now);
+            const scan = this.matcher.scan;
+            if (!this.fix) this.mapState = 'No GPS fix';
+            else if (!this.coverage.length) this.mapState = 'Outside installed maps';
+            else if (this.res && this.res.state === 'match') this.mapState = this.res.limit || this.res.unlimited || this.res.conditional ? 'Matched' : 'Matched / no explicit limit';
+            else if (this.res && this.res.state === 'hold') this.mapState = 'Holding previous road';
+            else if (scan && scan.nearby && !scan.accepted) this.mapState = 'Heading rejected';
+            else this.mapState = 'No mapped segment nearby';
             const region = this.res && this.res.state === 'match' ? this.pack.regionOf(this.res.piece) : null;
             if (region !== this.region) {
                 this.region = region;
@@ -181,6 +191,7 @@ class Engine {
             }
         } catch (e) {
             this.res = null; this.region = null;
+            this.mapState = 'Map read error'; this.coverage = [];
             this.matcher.reset();
             this.pack.close();
             this.log.warn('regional map: ' + String(e.message || e));
@@ -212,7 +223,10 @@ class Engine {
     _driveLog(now) {
         const r = this.res, v = this.view, f = this.fix;
         const lim = o => !o ? '-' : (o.unlimited ? 'none' : o.limit || '-') + (o.conditional ? ' / ' + (o.conditional.unlimited ? 'none' : o.conditional.limit) + ' @ ' + o.conditional.plate : '') + (o.corrected ? 'c' : o.inferred ? 'd' : '');
-        const key = (r ? r.state + ' way ' + (r.way || '-') + ' ' + lim(r) : 'none') + ' shown ' + lim(v) + (v && v.camera ? ' cam' : '');
+        const mode = this.settings.get('dataSource') || 'osm';
+        const network = mode === 'osm' ? 'offline' : this.tomtom.status;
+        const key = this.mapState + ' [' + this.coverage.join(', ') + '] ' + mode + ' ' + network + ' / ' + (r ? r.state + ' way ' + (r.way || '-') + ' ' + lim(r) : 'none') + ' shown ' + lim(v) + (v && v.camera ? ' cam' : '');
+        if (this.tomtom.status === 'Requesting' && mode !== 'osm') return;
         if (key === this.drive.key) return;
         const minute = Math.floor(now / 60000);
         if (minute !== this.drive.minute) { this.drive.minute = minute; this.drive.n = 0; }
@@ -392,9 +406,9 @@ function limitText(e) {
     if (v && (v.unlimited || v.conditional)) return 'Speed limit: ' + (v.unlimited ? 'No numeric limit' : v.limit ? v.limit + ' km/h' : 'base unknown') + (v.conditional ? ' / ' + (v.conditional.unlimited ? 'none' : v.conditional.limit) + ' @ ' + v.conditional.plate : '') + ' / OSM' + cam;
     if (v && v.limit) return 'Speed limit: ' + v.limit + ' km/h' + (v.source ? ' / '+v.source : '') + (v.held ? ' (held at stop)' : '') + cam;
     if (cam) return 'Speed limit: not known' + cam;
-    if (!r || r.state === 'nofix') return 'Speed limit: waiting for a position';
-    if (r.state === 'outside') return 'Speed limit: outside the map';
-    return 'Speed limit: no road here';
+    if (!e.fix) return 'Speed limit: waiting for a position';
+    if (e.settings.get('dataSource') === 'tomtom') return 'Speed limit: ' + e.tomtom.status;
+    return 'Speed limit: ' + e.mapState;
 }
 
 function signState(e, t) {
@@ -422,7 +436,7 @@ function posText(x, y) {
 
 function roadText(e) {
     const rd = e.road(), r = e.res;
-    if (!rd) return 'This road: ' + (e.active ? 'not on a road' : '-');
+    if (!rd) return 'This road: ' + (e.active ? e.mapState : '-');
     const lim = (l, inf) => (l ? l + ' km/h' + (inf ? ' (default, none on the map)' : '') : 'none');
     const id = ', OSM way ' + rd.way;
     if (r.corrected) return 'This road: your ' + r.limit + ' km/h (map: ' + lim(r.mapLimit, r.mapInferred) + ')' + id;
@@ -442,7 +456,7 @@ function cameraDataText(e) {
 }
 
 function mapText(e) {
-    return e.meta ? 'Map: ' + (e.region || 'no match') + ' / OpenStreetMap, ODbL' : 'Map: -';
+    return e.meta ? 'Map: ' + e.mapState + ' / OpenStreetMap, ODbL' : 'Map: ' + (e.packError ? 'Load failed' : '-');
 }
 
 mgu.run({
@@ -494,7 +508,18 @@ mgu.run({
             once('road', roadText(engine), () => ui.text('SL_ROAD', roadText(engine)));
             const mode=Math.max(0,SOURCES.indexOf(s.get('dataSource')));
             once('dataSource',mode,()=>ui.selected('SL_SOURCE',mode));
-            const status='TomTom: '+engine.tomtom.status+' / '+engine.tomtom.count+' requests this session';
+            const tt=engine.tomtom;
+            const status='TomTom: '+(mode===0?'Offline mode':tt.status);
+            const net='DNS: '+tt.dns+' / TLS: '+tt.tls+' / HTTP: '+tt.http;
+            const counts='Attempts: '+tt.count+' / HTTP: '+tt.httpCount+' / Errors: '+tt.networkErrors+' / Limits: '+tt.okCount;
+            const coverage='Coverage: '+(engine.coverage.join(', ') || 'none');
+            const installed='Installed: '+(engine.meta ? engine.meta.region : 'none');
+            const scan=engine.matcher && engine.matcher.scan;
+            const match=scan?'Segments: '+scan.nearby+' near / '+scan.accepted+' accepted / nearest '+(scan.nearest===null?'-':Math.round(scan.nearest)+' m'):'Segments: -';
+            const f=engine.fix;
+            const gpsPos=f?'Position: '+f.lat.toFixed(5)+', '+f.lon.toFixed(5):'Position: -';
+            [['SL_TT_NET',net],['SL_TT_COUNTS',counts],['SL_MAP_COVERAGE',coverage],['SL_MAP_INSTALLED',installed],['SL_MAP_MATCH',match],['SL_GPS_POS',gpsPos]].forEach(row=>once(row[0],row[1],()=>ui.text(row[0],row[1])));
+            once('qrAllowed',engine.pair.parked(),()=>ui.enabled('SL_QR_SHOW',engine.pair.parked()));
             once('ttStatus',status,()=>ui.text('SL_TT_STATUS',status));
             const keyStatus='API key: '+(engine.tomtom.key?'Configured':'Not configured');
             once('ttKey',keyStatus,()=>ui.text('SL_TT_KEY',keyStatus));
@@ -575,6 +600,7 @@ mgu.run({
             render();
         });
         ui.onClick('SL_LOG', () => s.set('driveLog', s.get('driveLog') === false));
+        ui.onClick('SL_QR_SHOW', () => { if (engine.pair.parked()) ui.open('SL_QR'); });
 
         ['hud', 'cluster'].forEach((k) => {
             const R = k === 'hud' ? 'SL_HUD' : 'SL_CL', slider = sliders[k];
@@ -602,6 +628,7 @@ mgu.run({
         });
         ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); engine.stopPreview(); if (engine.pair.code) engine.pair.close(); } });
         setupPairScreen(ctx, engine);
+        qrScreen(ctx, engine);
         render();
 
     },
@@ -680,6 +707,7 @@ function qrScreen(ctx, engine) {
     const resend = () => {
         st.timer = null;
         if (!st.cv || !ui.isVisible('SL_QR')) return;
+        if (!engine.pair.parked()) { ui.close('SL_QR'); return; }
         if (ui._invalidate) ui._invalidate();          // the same picture: pushed anyway (the kit skips an unchanged one)
         ui.image('SL_QR_GFX', st.cv);
         st.timer = setTimeout(resend, AGAIN[st.n++] || EVERY);
@@ -698,14 +726,18 @@ function qrScreen(ctx, engine) {
     ui.onVisible((name, v) => {
         if (name !== 'SL_QR') return;
         if (!v) { stop(); st.list = null; st.cv = null; return; }
+        if (!engine.pair.parked()) { ui.close('SL_QR'); return; }
         const m = engine.meta || {}, keys = ['show', 'overspeed', 'noLimit', 'cameras', 'untagged', 'hudKeep', 'hudSize', 'clusterSize'];
         log.info('report: ' + APP_ID + ' ' + ((ctx.spec && ctx.spec.version) || '') + ', map ' + (m.data || '-') + ' (' + (m.pieces || 0) + ' pieces), ' +
             engine.fixes.count + ' corrections, ' + (engine.active ? 'on' : 'idle') + ', ' + keys.map((k) => k + '=' + s.get(k)).join(' '));
+        const tt=engine.tomtom;
+        log.info('report: map=' + engine.mapState + ' coverage=' + engine.coverage.join(',') + ' installed=' + (m.region || '-') + ' source=' + s.get('dataSource') + ' TomTom=' + tt.status + ' DNS=' + tt.dns + ' TLS=' + tt.tls + ' HTTP=' + tt.http + ' attempts=' + tt.count + ' responses=' + tt.httpCount + ' errors=' + tt.networkErrors);
         engine.logFixes();
         st.page = 0;
         load();
         show();
     });
+    ui.onClick('SL_QR_BACK', () => ui.close('SL_QR'));
     ui.onClick('SL_QR_PREV', () => { if (st.list && st.page > 0) { st.page--; show(); } });
     ui.onClick('SL_QR_NEXT', () => { if (st.list && st.page < st.list.length - 1) { st.page++; show(); } });
     ui.onClick('SL_QR_SIZE', () => { st.size = Q.ORDER[(Q.ORDER.indexOf(st.size) + 1) % Q.ORDER.length]; st.page = 0; load(); show(); ui.text('SL_QR_SIZE', 'Size: ' + Q.SIZES[st.size].label); });
