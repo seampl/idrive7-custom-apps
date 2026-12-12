@@ -53,6 +53,7 @@ jobs:
           test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: node kit/tools/test_audio_test.js
+      - run: node kit/tools/test_speed_limit_audio.js
       - run: node kit/tools/test_zh.js
       - run: node kit/renderd/test/test_gate_apps.js
 
@@ -93,6 +94,7 @@ jobs:
           test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: node kit/tools/test_audio_test.js
+      - run: node kit/tools/test_speed_limit_audio.js
       - run: python3 kit/tools/test_pack_sli.py
       # its PC tools: the OpenStreetMap review list, the monthly map's comparison and version bump
       - run: python3 kit/tools/test_speed_limit_tools.py

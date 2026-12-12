@@ -664,6 +664,8 @@ mgu.run({
         ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); engine.stopPreview(); if (engine.pair.code) engine.pair.close(); } });
         setupPairScreen(ctx, engine);
         qrScreen(ctx, engine);
+        try { require('./audio_test_screen').setup(ctx); }
+        catch (e) { ctx.log.warn('Audio test setup: ' + String(e.message || e)); }
         render();
 
     },

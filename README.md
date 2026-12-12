@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.37 | Yes | Position, speed and power state (read-only) |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.38 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
@@ -180,3 +180,5 @@ Speed Limit can read the independent Lufop European camera database from a bundl
 ## MGU Audio Test
 
 Parked-only manual audio routing diagnostics. Test OAPGenericOverlay and OAPGenericInterrupt using playFile followed by a confirmed temporary connection to MediaSink_Front. OAPGenericMedia is tested only with an idle front sink, connecting before playFile. The app never changes volume, edits system files, or disconnects a pre-existing route. It stops its own player and releases only a confirmed connection, records the observed player state, and accepts a manual listening result. An uncertain cleanup blocks additional playback tests until the app restarts. No background playback. Both short tones are original synthesized samples; no Waze or Yanosik assets. Interface behavior references: [Active Sound](https://github.com/NamelsMissing/mgu-apps/blob/main/apps/active_sound/README.md), [MGU Media Client](https://github.com/leschi/mgu-media-client). Player state is not proof of audible output. See the app log and audio-results.jsonl for reports.
+
+Speed Limit 1.0.38 includes the manual **Camera sound test (parked)** submenu. Audio probes and park subscriptions are started only in that submenu. Overlay and Interrupt use playFile followed by a confirmed temporary audio connection; Media requires an idle front sink. Closing the submenu or leaving P cancels the test. No automatic camera sound is enabled, and road matching and camera detection are unchanged. Test results are written to the existing Speed Limit log and audio-results.jsonl.
