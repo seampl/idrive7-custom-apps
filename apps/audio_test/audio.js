@@ -51,7 +51,7 @@ class AudioTest{
         try{await this.inventory();this.report('Routes inspected');}catch(e){this.report(e.message);}
         finally{this.busy=false;this.notify();}
     }
-    stop(){this.cancel=true;this.notify();}
+    stop(){if(this.cancel)return;this.cancel=true;this.notify();}
     async run(channel,format,context){
         if(this.busy||this.locked||!this.park()||CHANNELS.indexOf(channel)<0)return;
         this.busy=true;this.cancel=false;this.player='-';this.last=null;

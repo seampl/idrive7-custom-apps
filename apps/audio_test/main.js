@@ -13,7 +13,7 @@ mgu.run({async start(ctx){
     function render(){
         if(!visible)return;
         const ready=!!park.parked()&&!engine.busy&&!engine.locked;
-        if(engine.busy&&!park.parked())engine.stop();
+        if(engine.busy&&!engine.cancel&&!park.parked())engine.stop();
         text('AT_PARK',park.text());text('AT_STATUS',engine.status);text('AT_ROUTE',engine.route);text('AT_PLAYER',engine.player);
         text('AT_LAST','Last result: '+last);
         ['AT_OVERLAY','AT_INTERRUPT','AT_MEDIA'].forEach(id=>enable(id,ready));
