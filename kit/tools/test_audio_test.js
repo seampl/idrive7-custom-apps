@@ -1,0 +1,34 @@
+'use strict';
+const assert=require('assert'),fs=require('fs');
+const {AudioTest,ParkState}=require('../../apps/audio_test/audio');
+const {clip,wav}=require('../../apps/audio_test/tone');
+assert.strictEqual(clip('mp3').length,4128);
+assert.strictEqual(wav().toString('ascii',0,4),'RIFF');
+assert.strictEqual(wav().readUInt32LE(24),44100);
+let now=1000;const g=new ParkState(()=>now);g.speedSub={available:true};g.gearSub={available:true};
+assert(!g.parked());g.setSpeed({speedVehicleCentreOfGravity:0});g.setGear({statusActualStageDrive:1});assert(g.parked());
+g.setSelection({statusGearSelectionDrive:4});assert(!g.parked());g.setSelection({statusGearSelectionDrive:3});assert(g.parked());
+now+=6000;assert(!g.parked());
+function fake(occupied){
+    const calls=[],links=occupied?[{mainConnectionID:4,sourceID:9,sinkID:10,connectionState:'CS_CONNECTED'}]:[];
+    const sig={proxy:async(i,n)=>({n,getValue:async()=>({elapsed:100})}),call:async(p,m,a)=>{
+        calls.push(m);
+        if(m==='getListMainSources')return {amError:0,listMainSources:[{name:'OAPGenericOverlay',sourceID:1},{name:'OAPGenericInterrupt',sourceID:2},{name:'OAPGenericMedia',sourceID:3},{name:'CarPlayMedia',sourceID:9}]};
+        if(m==='getListMainSinks')return {amError:0,listMainSinks:[{name:'MediaSink_Front',sinkID:10}]};
+        if(m==='getListMainConnections')return {amError:0,listMainConnections:links.slice()};
+        if(m==='connect'){links.push({mainConnectionID:7,sourceID:a.sourceID,sinkID:a.sinkID,connectionState:'CS_CONNECTED'});return {amError:0,mainConnectionID:7};}
+        if(m==='disconnect'){assert.strictEqual(a.mainConnectionID,7);links.splice(links.findIndex(c=>c.mainConnectionID===7),1);return {amError:0};}
+        if(m==='playFile'){assert(fs.existsSync(a.path));return {EntError:'OK'};}
+        return {EntError:'OK'};
+    }};return {sig,calls,links};
+}
+(async()=>{
+    let f=fake(true),a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{},log:{info(){}}});
+    await a.run('Overlay','mp3','CarPlay playing');assert.strictEqual(a.last.error,null);assert(f.calls.indexOf('playFile')<f.calls.indexOf('connect'));assert.deepStrictEqual(f.links.map(c=>c.mainConnectionID),[4]);
+    await a.run('Media','wav','CarPlay playing');assert(/idle/.test(a.last.error));
+    f=fake(false);a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{},log:{info(){}}});
+    await a.run('Media','wav','No music');assert.strictEqual(a.last.error,null);assert(f.calls.indexOf('connect')<f.calls.indexOf('playFile'));assert.strictEqual(f.links.length,0);
+    f=fake(true);a=new AudioTest(f.sig,()=>false,()=>{},{wait:async()=>{},log:{info(){}}});await a.run('Interrupt','mp3','CarPlay playing');assert.strictEqual(f.calls.length,0);
+    f=fake(true);a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{a.stop();},log:{info(){}}});await a.run('Interrupt','wav','CarPlay playing');assert(/stopped/.test(a.last.error));assert.deepStrictEqual(f.links.map(c=>c.mainConnectionID),[4]);
+    console.log('PASS audio clips, park gate, routing order, ownership, cancellation');
+})().catch(e=>{console.error(e);process.exit(1);});

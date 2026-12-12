@@ -1,0 +1,154 @@
+{
+  "id": "audio_test",
+  "title": "MGU Audio Test",
+  "description": "Parked-only diagnostics for BMW OAP Overlay, Interrupt and Media audio channels. Original alert tone, no background playback or system modifications.",
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "OAAT",
+  "iconGlyph": "music",
+  "mguHmi": [
+    "ID7"
+  ],
+  "maxDiskUsage": 2097152,
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "_optional": "Parked check"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "rs",
+      "DataPowerTrain2": "rs",
+      "_optional": "Selector P check"
+    },
+    "org.genivi.am.commandinterface.CommandControl": {
+      "_instances": "1",
+      "_methods": [
+        "getListMainSources",
+        "getListMainSinks",
+        "getListMainConnections",
+        "connect",
+        "disconnect"
+      ],
+      "_optional": "Audio routing"
+    },
+    "de.bmw.infotainment.entertainment.mediaplayer.MediaPlayer": {
+      "_instances": [
+        "OapGenericOverlay",
+        "OapGenericInterrupt",
+        "OapGenericMedia"
+      ],
+      "playerState": "r",
+      "currentItemTime": "r",
+      "_methods": [
+        "playFile",
+        "sendButtonEvent"
+      ],
+      "_optional": "BMW audio player"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Audio Test",
+      "items": [
+        [
+          "text",
+          "AT_PARK",
+          "Park in P to test"
+        ],
+        [
+          "dropdown",
+          "AT_CONTEXT",
+          "Current audio",
+          [
+            "CarPlay playing",
+            "CarPlay paused",
+            "FM / DAB radio",
+            "Bluetooth",
+            "No music"
+          ]
+        ],
+        [
+          "dropdown",
+          "AT_FORMAT",
+          "Test format",
+          [
+            "MP3 double beep",
+            "WAV double beep"
+          ]
+        ],
+        [
+          "button",
+          "AT_SCAN",
+          "Inspect audio routes"
+        ],
+        [
+          "button",
+          "AT_OVERLAY",
+          "Test Overlay"
+        ],
+        [
+          "button",
+          "AT_INTERRUPT",
+          "Test Interrupt"
+        ],
+        [
+          "button",
+          "AT_MEDIA",
+          "Test Media (idle source only)"
+        ],
+        [
+          "button",
+          "AT_STOP",
+          "Stop test"
+        ],
+        [
+          "text",
+          "AT_STATUS",
+          "Ready"
+        ],
+        [
+          "text",
+          "AT_ROUTE",
+          "Route: -"
+        ],
+        [
+          "text",
+          "AT_PLAYER",
+          "Player: -"
+        ],
+        [
+          "header",
+          "AT_RESULT",
+          "What did you hear?"
+        ],
+        [
+          "button",
+          "AT_MIX",
+          "Heard / music unchanged"
+        ],
+        [
+          "button",
+          "AT_DUCK",
+          "Heard / music quieter"
+        ],
+        [
+          "button",
+          "AT_SWITCH",
+          "Heard / source changed"
+        ],
+        [
+          "button",
+          "AT_SILENT",
+          "No sound"
+        ],
+        [
+          "text",
+          "AT_LAST",
+          "Last result: -"
+        ]
+      ]
+    }
+  ]
+}
