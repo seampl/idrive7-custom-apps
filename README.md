@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.39 | Yes | Position, speed and power state; manual parked audio tests |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.40 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
@@ -184,3 +184,5 @@ Parked-only manual audio routing diagnostics. Test OAPGenericOverlay and OAPGene
 Speed Limit 1.0.38 includes the manual **Camera sound test (parked)** submenu. Audio probes and park subscriptions are started only in that submenu. Overlay and Interrupt use playFile followed by a confirmed temporary audio connection; Media requires an idle front sink. Closing the submenu or leaving P cancels the test. No automatic camera sound is enabled, and road matching and camera detection are unchanged. Test results are written to the existing Speed Limit log and audio-results.jsonl.
 
 Speed Limit 1.0.39 accepts both AudioManager connection-list field names (`listConnections` and `listMainConnections`), validates returned IDs, and shows the last audio test stage and discovered OAP channels. Invalid routing replies still block playback.
+
+Speed Limit 1.0.40 waits for audio services and verifies asynchronous audio-route release. If release is uncertain, a parked recovery button retries only the confirmed owned connection, never existing CarPlay or other routes. A separate listening verdict records ducking without an audible tone.

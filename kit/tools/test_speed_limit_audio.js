@@ -10,12 +10,14 @@ assert(!g.parked());g.setSpeed({speedVehicleCentreOfGravity:0});g.setGear({statu
 g.setSelection({statusGearSelectionDrive:4});assert(!g.parked());g.setSelection({statusGearSelectionDrive:3});assert(g.parked());
 now+=6000;assert(!g.parked());
 function fake(occupied,variant){
+    let delay=0,disconnects=0;
     const calls=[],links=occupied?[{mainConnectionID:4,sourceID:9,sinkID:10,connectionState:'CS_CONNECTED'}]:[];
     const sig={proxy:async(i,n)=>({n,getValue:async()=>({elapsed:100})}),call:async(p,m,a)=>{
         calls.push(m);
         if(m==='getListMainSources')return {amError:0,listMainSources:[{name:'OAPGenericOverlay',sourceID:1},{name:'OAPGenericInterrupt',sourceID:2},{name:'OAPGenericMedia',sourceID:3},{name:'CarPlayMedia',sourceID:9}]};
         if(m==='getListMainSinks')return {amError:0,listMainSinks:[{name:'MediaSink_Front',sinkID:10}]};
         if(m==='getListMainConnections'){
+            if(delay>0&&--delay===0){const ix=links.findIndex(c=>c.mainConnectionID===7);if(ix>=0)links.splice(ix,1);}
             if(variant==='invalid')return {amError:0,listConnections:[{mainConnectionID:4}]};
             if(variant==='error')return {amError:1,listConnections:[]};
             if(variant==='missing')return {amError:0};
@@ -23,7 +25,10 @@ function fake(occupied,variant){
             return {amError:0,listMainConnections:links.slice()};
         }
         if(m==='connect'){links.push({mainConnectionID:7,sourceID:a.sourceID,sinkID:a.sinkID,connectionState:'CS_CONNECTED'});return {amError:0,mainConnectionID:7};}
-        if(m==='disconnect'){assert.strictEqual(a.mainConnectionID,7);links.splice(links.findIndex(c=>c.mainConnectionID===7),1);return {amError:0};}
+        if(m==='disconnect'){assert.strictEqual(a.mainConnectionID,7);disconnects++;
+            if(variant==='delayed'){delay=4;return {amError:0};}
+            if(variant==='recover'&&disconnects===1)return {amError:0};
+            links.splice(links.findIndex(c=>c.mainConnectionID===7),1);return {amError:0};}
         if(m==='playFile'){assert(fs.existsSync(a.path));return {EntError:'OK'};}
         return {EntError:'OK'};
     }};return {sig,calls,links};
@@ -43,6 +48,12 @@ function fake(occupied,variant){
         f=fake(true,variant);a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{},log:{info(){}}});
         await a.run('Overlay','wav','CarPlay playing');assert(a.last.error);assert(!f.calls.includes('playFile'));assert(!f.calls.includes('connect'));assert(!f.calls.includes('disconnect'));
     }
+    f=fake(true,'delayed');a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{},log:{info(){}}});
+    await a.run('Overlay','mp3','CarPlay playing');assert(!a.locked);assert.deepStrictEqual(f.links.map(c=>c.mainConnectionID),[4]);
+    await a.run('Interrupt','wav','CarPlay playing');assert(!a.locked);
+    f=fake(true,'recover');a=new AudioTest(f.sig,()=>true,()=>{},{wait:async()=>{},log:{info(){}}});
+    await a.run('Overlay','mp3','CarPlay playing');assert(a.locked);assert(a.pending);assert(/still active/.test(a.cleanup));
+    await a.recover();assert(!a.locked);assert.deepStrictEqual(f.links.map(c=>c.mainConnectionID),[4]);
     const gate=new ParkState(()=>1000),subs=[],pending=[];
     const sig={watch:(iface,instance,handlers)=>new Promise(resolve=>pending.push({handlers,resolve}))};
     gate.start(sig,{warn(){}});await Promise.resolve();assert.strictEqual(pending.length,2);

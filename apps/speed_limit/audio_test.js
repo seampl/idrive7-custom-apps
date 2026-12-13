@@ -42,7 +42,7 @@ class AudioTest{
     constructor(sig,park,notify,opts){
         this.sig=sig;this.park=park;this.notify=notify||(()=>{});this.wait=opts&&opts.wait||wait;
         this.log=opts&&opts.log||console;this.tmp=opts&&opts.tmp||'/tmp';
-        this.status='Ready';this.route='-';this.player='-';this.channels='Channels: -';this.stage='Stage: -';this.busy=false;this.locked=false;this.cancel=false;this.last=null;this.am=null;
+        this.status='Ready';this.route='-';this.player='-';this.channels='Channels: -';this.stage='Stage: -';this.busy=false;this.locked=false;this.cancel=false;this.last=null;this.am=null;this.pending=null;this.cleanup='Cleanup: -';
     }
     report(text){this.status=text;this.log.info('[Audio Test] '+text);this.notify();}
     call(p,m,a){return this.sig.call(p,m,a||{},2200);}
@@ -68,8 +68,14 @@ class AudioTest{
         return rows;
     }
     connections(){return this.list('getListMainConnections','listMainConnections',['listConnections']);}
+    async ready(proxy){
+        if(!proxy.isAvailable)return;
+        for(let i=0;i<20;i++){if(proxy.isAvailable())return;await this.wait(250);}
+        throw Error('Audio service not available');
+    }
     async inventory(){
         if(!this.am)this.am=await this.sig.proxy(AM,'1');
+        await this.ready(this.am);
         const sources=await this.list('getListMainSources','listMainSources'),sinks=await this.list('getListMainSinks','listMainSinks'),links=await this.connections();
         const front=sinks.filter(s=>s.name==='MediaSink_Front');
         if(front.length!==1||!id(front[0].sinkID))throw Error('MediaSink_Front unavailable');
@@ -80,6 +86,58 @@ class AudioTest{
         this.log.info('[Audio Test] sources '+short(sources.filter(s=>/^OAPGeneric/i.test(s.name)))+' / '+this.route);
         return {sources,sink,links,current};
     }
+    async verifyRelease(p){
+        for(let i=0;i<16;i++){
+            const links=await this.connections();
+            if(!links.some(c=>c.sourceID===p.source&&active(c)))return true;
+            if(i<15)await this.wait(250);
+        }
+        return false;
+    }
+    async release(p,note,retry){
+        if(!p)return true;
+        let stopOK=p.stopOK;
+        if(!retry&&p.started&&p.mp){
+            stopOK=true;
+            for(const action of ['PRESS','RELEASE']){
+                try{
+                    const reply=await this.call(p.mp,'sendButtonEvent',{button:'STOP',action});note('STOP '+action,reply);
+                    if(reply&&(reply.error||(reply.EntError!==undefined&&reply.EntError!=='OK'&&reply.EntError!==0)))stopOK=false;
+                }catch(e){note('STOP error',e.message);stopOK=false;}
+            }
+            p.stopOK=stopOK;
+        }
+        if(p.owned!==null){
+            const links=await this.connections(),c=links.find(c=>connectionId(c)===p.owned);
+            if(c&&active(c)){
+                if(c.sourceID!==p.source||c.sinkID!==p.sink)throw Error('Connection ID changed');
+                const reply=await this.call(this.am,'disconnect',{mainConnectionID:p.owned});note('disconnect',reply);
+                if(!ok(reply)&&!(reply&&reply.amError===undefined&&!reply.error))note('disconnect response',reply);
+            }
+        }
+        if(!await this.verifyRelease(p))throw Error('OAP route still active');
+        if(!p.started||stopOK)return true;
+        const player=await this.sig.proxy(MP,'OapGeneric'+p.channel);
+        try{
+            await this.ready(player);
+            const state=await player.getValue('playerState',1500);
+            note('cleanup player',state);
+            if(!/STOP|IDLE|NO_ITEM/i.test(short(state)))throw Error('Player stop not confirmed');
+            return true;
+        }finally{if(player.shutdown)try{await Promise.resolve(player.shutdown());}catch(e){}}
+    }
+    async recover(){
+        if(this.busy||!this.park()||!this.locked)return;
+        this.busy=true;this.cancel=false;
+        try{
+            await this.inventory();
+            if(!this.pending)throw Error('Ownership unknown; restart MGU');
+            const note=(k,v)=>this.log.info('[Audio Test] recover '+k+' '+short(v));
+            await this.release(this.pending,note,true);
+            this.pending=null;this.locked=false;this.cleanup='Cleanup: released';this.report('Audio released - ready');
+        }catch(e){this.cleanup='Cleanup: '+String(e.message||e);this.report('Still locked - restart MGU');}
+        finally{this.busy=false;this.notify();}
+    }
     async scan(){
         if(this.busy||!this.park())return;
         this.busy=true;this.cancel=false;this.stage='Stage: inspect';
@@ -89,7 +147,7 @@ class AudioTest{
     stop(){if(this.cancel)return;this.cancel=true;this.notify();}
     async run(channel,format,context){
         if(this.busy||this.locked||!this.park()||CHANNELS.indexOf(channel)<0)return;
-        this.busy=true;this.cancel=false;this.player='-';this.last=null;this.stage='Stage: inventory';
+        this.busy=true;this.cancel=false;this.player='-';this.last=null;this.stage='Stage: inventory';this.cleanup='Cleanup: pending';
         const result={channel,format,context,at:new Date().toISOString(),steps:[]};
         const note=(k,v)=>{result.steps.push([k,v]);this.log.info('[Audio Test] '+k+' '+short(v));};
         let mp=null,owned=null,started=false,dir=null,file=null,source=null,sink=null,error=null;
@@ -120,7 +178,7 @@ class AudioTest{
             if(inv.links.some(c=>c.sourceID===source&&active(c)))throw Error('Channel already in use');
             if(channel==='Media'&&inv.current.length)throw Error('Media test requires idle front sink');
             this.stage='Stage: '+channel+' player';this.notify();
-            mp=await this.sig.proxy(MP,'OapGeneric'+channel);this.guard();
+            mp=await this.sig.proxy(MP,'OapGeneric'+channel);await this.ready(mp);this.guard();
             dir=fs.mkdtempSync(path.join(this.tmp,'mgu-audio-test-'));fs.chmodSync(dir,0o755);
             file=path.join(dir,'alert.'+(format==='mp3'?'mp3':'wav'));fs.writeFileSync(file,clip(format));fs.chmodSync(file,0o644);
             if(channel==='Media')await connect();
@@ -147,30 +205,24 @@ class AudioTest{
             }
         }catch(e){error=e.message||String(e);note('error stage',this.stage);note('error',error);}
         finally{
-            if(started&&mp){
-                for(const action of ['PRESS','RELEASE']){
-                    try{note('STOP '+action,await this.call(mp,'sendButtonEvent',{button:'STOP',action}));}
-                    catch(e){note('stop error',e.message);this.locked=true;}
-                }
-            }
-            if(owned!==null){
+            if(source!==null&&(started||owned!==null)){
+                const p={source,sink,channel,owned,started,mp,stopOK:!started};
                 try{
-                    const links=await this.connections(),c=links.find(c=>connectionId(c)===owned);
-                    if(c&&c.sourceID===source&&c.sinkID===sink&&active(c)){
-                        const reply=await this.call(this.am,'disconnect',{mainConnectionID:owned});note('disconnect',reply);
-                        if(!ok(reply))throw Error('Disconnect refused');
-                        const after=await this.connections();if(after.some(x=>connectionId(x)===owned&&active(x)))throw Error('Connection still active');
-                    }else if(c&&active(c))throw Error('Connection changed; not touched');
-                }catch(e){note('cleanup error',e.message);this.locked=true;}
-            }
+                    await this.release(p,note,false);
+                    this.pending=null;this.locked=false;this.cleanup='Cleanup: released';
+                }catch(e){
+                    note('cleanup error',e.message);this.pending=p;this.locked=true;this.cleanup='Cleanup: '+String(e.message||e);
+                }
+            }else this.cleanup='Cleanup: no playback';
             if(file)try{fs.unlinkSync(file);}catch(e){}
             if(dir)try{fs.rmdirSync(dir);}catch(e){}
             if(mp&&mp.shutdown)try{await Promise.resolve(mp.shutdown());}catch(e){}
+            if(this.pending)this.pending.mp=null;
             if(source!==null)try{await this.inventory();}catch(e){note('route check error',e.message);}
-            result.error=error;result.locked=this.locked;result.route=this.route;result.player=this.player;result.stage=this.stage;
+            result.error=error;result.locked=this.locked;result.route=this.route;result.player=this.player;result.stage=this.stage;result.cleanup=this.cleanup;
             if(!error)this.stage='Stage: finished';
             this.last=result;this.busy=false;
-            this.report((error?'Test: '+error:'Test finished - select what you heard')+(this.locked?' / cleanup uncertain, restart app':''));
+            this.report((error?'Test: '+error:'Test finished - select what you heard')+(this.locked?' / release required':''));
         }
     }
     mark(verdict){
