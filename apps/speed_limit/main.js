@@ -27,6 +27,7 @@ const { Matcher } = require('./matcher');
 const { Position, DemoDrive } = require('./position');
 const { Cameras, camText, CAMERA_RANGES, cameraRange } = require('./cameras');
 const { CameraSound } = require('./camera_sound');
+const { MODES, VOLUMES, mode: soundMode, volume: soundVolume } = require('./camera_voice');
 const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
 const { Outputs, TARGETS } = require('./outputs');
 const { Fixes } = require('./fixes');
@@ -85,7 +86,7 @@ class Engine {
         this.lufop = null; this.lufopInfo = 'Not loaded'; this.lufopImport = '';
         this.cameraHeading = new CameraHeading();
         this.listeners = [];
-        this.cameraSound = new CameraSound(this.signals,()=>this.active&&!this.demoOn&&this.settings.get('cameraSound')===true&&this.settings.get('cameras')==='warn',this.log);
+        this.cameraSound = new CameraSound(this.signals,()=>this.active&&!this.demoOn&&this.settings.get('cameraSound')===true&&this.settings.get('cameras')==='warn',this.log,null,()=>({mode:soundMode(this.settings),volume:soundVolume(this.settings.get('cameraVolume'))}));
         if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>this.cameraSound.shutdown());
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
@@ -539,7 +540,9 @@ mgu.run({
             once('cams', cams, () => ui.selected('SL_CAMS', cams));
             const warningDistance=CAMERA_RANGES.indexOf(cameraRange(s.get('cameraDistance')));
             once('cameraDistance',warningDistance,()=>ui.selected('SL_CAMERA_DISTANCE',warningDistance));
-            once('cameraSound',s.get('cameraSound')===true,()=>ui.checked('SL_CAMERA_SOUND',s.get('cameraSound')===true));
+            const audioMode=MODES.indexOf(soundMode(s)), audioVolume=VOLUMES.indexOf(soundVolume(s.get('cameraVolume')));
+            once('cameraSound',audioMode,()=>ui.selected('SL_CAMERA_SOUND',audioMode));
+            once('cameraVolume',audioVolume,()=>ui.selected('SL_CAMERA_VOLUME',audioVolume));
             once('limit', lim, () => ui.text('SL_LIMIT', lim));
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
@@ -607,7 +610,8 @@ mgu.run({
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
         ui.onClick('SL_CAMS', (ev) => { const v = CAMS[ev.row]; if (v) { done.cams = ev.row; s.set('cameras', v); } });
         ui.onClick('SL_CAMERA_DISTANCE',ev=>{const d=CAMERA_RANGES[ev.row];if(d)s.set('cameraDistance',d);});
-        ui.onClick('SL_CAMERA_SOUND',()=>s.set('cameraSound',s.get('cameraSound')!==true));
+        ui.onClick('SL_CAMERA_SOUND',ev=>{const m=MODES[ev.row];if(!m)return;if(m==='off')s.set('cameraSound',false);else {s.set('cameraSoundType',m);s.set('cameraSound',true);}});
+        ui.onClick('SL_CAMERA_VOLUME',ev=>{const v=VOLUMES[ev.row];if(v)s.set('cameraVolume',v);});
         ui.onClick('SL_LUFOP_POTENTIAL',()=>s.set('cameraPotential',s.get('cameraPotential')!==true));
         ui.onClick('SL_LUFOP_IMPORT',()=>{engine.importLufop();render();});
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });

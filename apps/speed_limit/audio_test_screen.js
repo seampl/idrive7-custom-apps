@@ -1,9 +1,10 @@
 'use strict';
 const fs=require('fs'),path=require('path');
 const {ParkState,CHANNELS}=require('./audio_test');
+const {VOICES,VOLUMES,voiceSample,volume,beepSample}=require('./camera_voice');
 const SCREEN='SL_AUDIO';
 function setup(ctx,sound){
-    const {ui,signals,log}=ctx,park=new ParkState(),cache={};
+    const {ui,signals,log,settings}=ctx,park=new ParkState(),cache={};
     const contexts=['CarPlay playing','CarPlay paused','FM / DAB radio','Bluetooth','No music'];
     let source=0,format=0,last='-',visible=false,timer=null;
     const set=(id,value,fn)=>{if(cache[id]===value)return;cache[id]=value;Promise.resolve().then(()=>fn(value)).catch(()=>{});};
@@ -21,16 +22,24 @@ function setup(ctx,sound){
         ['AT_OVERLAY','AT_INTERRUPT','AT_MEDIA'].forEach(id=>enable(id,ready));
         enable('AT_RECOVER',!!park.parked()&&!engine.busy&&engine.locked);
         enable('AT_SCAN',!!park.parked()&&!engine.busy);enable('AT_STOP',engine.busy);
-        enable('AT_CONTEXT',!engine.busy);enable('AT_FORMAT',!engine.busy);
+        enable('AT_CONTEXT',!engine.busy);enable('AT_FORMAT',!engine.busy);enable('AT_VOLUME',!engine.busy);
+        const v=VOLUMES.indexOf(volume(settings.get('cameraVolume')));set('AT_VOLUME_SELECTED',v,n=>ui.selected('AT_VOLUME',n));
         ['AT_MIX','AT_DUCK','AT_SWITCH','AT_SILENT','AT_DUCK_ONLY'].forEach(id=>enable(id,!!engine.last&&engine.last.context!=='Automatic camera warning'&&!engine.busy&&!!park.parked()));
     }
     ui.onClick('SL_AUDIO_TEST',()=>ui.open(SCREEN));
     ui.onClick('AT_BACK',()=>{visibility(false);return ui.close(SCREEN);});
     ui.onClick('AT_CONTEXT',ev=>{if(visible&&!engine.busy&&Number.isInteger(ev.row)&&contexts[ev.row])source=ev.row;});
-    ui.onClick('AT_FORMAT',ev=>{if(visible&&!engine.busy&&(ev.row===0||ev.row===1))format=ev.row;});
+    ui.onClick('AT_FORMAT',ev=>{if(visible&&!engine.busy&&Number.isInteger(ev.row)&&ev.row>=0&&ev.row<VOICES.length+2)format=ev.row;});
+    ui.onClick('AT_VOLUME',ev=>{const v=VOLUMES[ev.row];if(visible&&!engine.busy&&v){settings.set('cameraVolume',v);render();}});
     ui.onClick('AT_SCAN',()=>{if(visible&&park.parked())return engine.scan();});
     ui.onClick('AT_RECOVER',()=>{if(visible&&park.parked())return engine.recover();});
-    CHANNELS.forEach(channel=>ui.onClick('AT_'+channel.toUpperCase(),()=>{if(visible&&park.parked())return engine.run(channel,format===0?'mp3':'wav',contexts[source]);}));
+    CHANNELS.forEach(channel=>ui.onClick('AT_'+channel.toUpperCase(),()=>{
+        if(!visible||!park.parked()||engine.busy||engine.locked)return;
+        try{
+            const v=volume(settings.get('cameraVolume')),sample=format>=2?voiceSample(VOICES[format-2],v):beepSample(v,format===0?'mp3':'wav');
+            return engine.run(channel,sample?sample.format:'mp3',contexts[source],sample);
+        }catch(e){engine.report('Sample error: '+String(e.message||e));}
+    }));
     ui.onClick('AT_STOP',()=>{if(visible)engine.stop();});
     const verdicts={AT_MIX:'Heard / music unchanged',AT_DUCK:'Heard / music quieter',AT_SWITCH:'Heard / source changed',AT_SILENT:'No sound',AT_DUCK_ONLY:'Music quieter / no beep'};
     Object.keys(verdicts).forEach(id=>ui.onClick(id,()=>{

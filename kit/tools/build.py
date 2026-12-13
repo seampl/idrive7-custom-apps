@@ -535,6 +535,10 @@ def build(app_id, language='en'):
             continue   # editor/OS junk, local dependencies and local secrets never go into a package
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))
+        elif app_id == 'speed_limit' and f in {'voice_speed_camera.pcmgz', 'voice_possible_control.pcmgz', 'voice_average_speed.pcmgz', 'voice_red_light.pcmgz', 'voice_police.pcmgz'}:
+            if os.path.getsize(os.path.join(adir, f)) > 200000:
+                raise ValueError('Voice clip exceeds size limit')
+            shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', f))
         elif f.endswith('.wasm') or f in ('LICENSE', 'NOTICE'):
             # files the app reads as they are (WebAssembly, the app's own licence)
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', f))

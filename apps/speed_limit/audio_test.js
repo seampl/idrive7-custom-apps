@@ -145,10 +145,11 @@ class AudioTest{
         finally{this.busy=false;this.notify();}
     }
     stop(){if(this.cancel)return;this.cancel=true;this.notify();}
-    async run(channel,format,context){
+    async run(channel,format,context,sample){
         if(this.busy||this.locked||!this.park()||CHANNELS.indexOf(channel)<0)return;
         this.busy=true;this.cancel=false;this.player='-';this.last=null;this.stage='Stage: inventory';this.cleanup='Cleanup: pending';
         const result={channel,format,context,at:new Date().toISOString(),steps:[]};
+        if(sample)result.clip=sample.label;
         const note=(k,v)=>{result.steps.push([k,v]);this.log.info('[Audio Test] '+k+' '+short(v));};
         let mp=null,owned=null,started=false,dir=null,file=null,source=null,sink=null,error=null;
         const connect=async()=>{
@@ -180,7 +181,7 @@ class AudioTest{
             this.stage='Stage: '+channel+' player';this.notify();
             mp=await this.sig.proxy(MP,'OapGeneric'+channel);await this.ready(mp);this.guard();
             dir=fs.mkdtempSync(path.join(this.tmp,'mgu-audio-test-'));fs.chmodSync(dir,0o755);
-            file=path.join(dir,'alert.'+(format==='mp3'?'mp3':'wav'));fs.writeFileSync(file,clip(format));fs.chmodSync(file,0o644);
+            file=path.join(dir,'alert.'+(format==='mp3'?'mp3':'wav'));fs.writeFileSync(file,sample?sample.buffer:clip(format));fs.chmodSync(file,0o644);
             if(channel==='Media')await connect();
             this.guard();
             const fresh=await this.connections();this.guard();
@@ -192,8 +193,9 @@ class AudioTest{
             this.guard();
             if(channel!=='Media')await connect();
             this.guard();
-            this.stage='Stage: '+channel+' observe';this.report(channel+' - listen for double beep');
-            for(let i=0;i<5;i++){
+            this.stage='Stage: '+channel+' observe';this.report(channel+' - listen for '+(sample?sample.label:'double beep'));
+            const polls=sample?Math.ceil((sample.durationMs+300)/400):5;
+            for(let i=0;i<polls;i++){
                 await this.wait(400);this.guard();
                 let state,tm;
                 try{state=await mp.getValue('playerState',800);}catch(e){state='unavailable';}
@@ -201,7 +203,8 @@ class AudioTest{
                 note('player',[state,tm]);
                 this.player=short(state)+' / '+(tm&&tm.elapsed!==undefined?tm.elapsed+' ms':'time ?');
                 this.notify();
-                if(i===2&&/PLAYER_STATE_STOP/.test(short(state)))break;
+                if(!sample&&i===2&&/PLAYER_STATE_STOP/.test(short(state)))break;
+                if(sample&&i>=2&&/PLAYER_STATE_STOP/.test(short(state))&&tm&&Number(tm.elapsed)>=sample.durationMs-150)break;
             }
         }catch(e){error=e.message||String(e);note('error stage',this.stage);note('error',error);}
         finally{

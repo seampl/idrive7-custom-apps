@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.42 | Yes | Position, speed and power state; manual parked audio tests |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.43 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
@@ -190,3 +190,5 @@ Speed Limit 1.0.40 waits for audio services and verifies asynchronous audio-rout
 Speed Limit 1.0.41 plays the same tested MP3 double beep through Overlay when a real camera warning first appears while moving. Camera sound defaults on and can be disabled. Recent camera coordinates suppress repeats for two minutes within 50 ground metres, including OSM/Lufop source changes. The manual sound-test menu shares the same audio player and release lock; automatic playback is paused there. No Media or Interrupt fallback is attempted automatically. Detection geometry and map data are unchanged.
 
 Speed Limit 1.0.42 adds Camera warning distance (300/400/500/600/800/1000 m), default 600 m, applied to both OSM and Lufop and saved with the app settings. The existing Overlay alert follows the detected camera and is unchanged. The distance is a forward projection, not a routed driving distance. Camera pill sizing also accommodates four-digit distances.
+
+Speed Limit 1.0.43 bundles five Polish Zuzanna alerts (HeyGen stock voice, 1.1x speed). Camera sound offers Off, Beep, and Zuzanna PL; previously disabled sound stays disabled. Warning volume adjusts sample amplitude only (25/50/75/100%, default 75%). The default is voice. Known Lufop red-light and section cameras have dedicated alerts; generic OSM uses speed-camera voice; possible locations are never announced as confirmed police. The police clip is available for parked preview and future verified live data only. Overlay playback uses stereo 44.1 kHz PCM WAV with a short lead-in and duration-aware cleanup. Map data and visual warning distances are unchanged.
