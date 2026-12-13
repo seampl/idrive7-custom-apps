@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { groundScale } = require('./limitpack');
-const { RANGE } = require('./cameras');
+const { cameraRange } = require('./cameras');
 
 const NAME = 'lufop-cameras.pack';
 const MAX_BYTES = 3000000;
@@ -33,11 +33,12 @@ class CameraPack {
         while(lo<hi){const m=(lo+hi)>>>1;if(this.buffer.readInt32LE(this.base+m*12)<x)lo=m+1;else hi=m;}
         return lo;
     }
-    ahead(fix,heading,potential) {
+    ahead(fix,heading,potential,distance) {
+        const range=cameraRange(distance);
         if(!fix || !Number.isFinite(fix.x) || !Number.isFinite(fix.y) || !Number.isFinite(heading))return null;
         const gs=groundScale(fix.y);
         if(gs<=0)return null;
-        const r=(RANGE+30)/gs, a=heading*Math.PI/180, hx=Math.sin(a),hy=Math.cos(a);
+        const r=(range+30)/gs, a=heading*Math.PI/180, hx=Math.sin(a),hy=Math.cos(a);
         const start=this.lower((fix.x-r)*10), end=this.lower((fix.x+r)*10+1);
         let best=null;
         for(let i=start;i<end;i++){
@@ -46,7 +47,7 @@ class CameraPack {
             const x=this.buffer.readInt32LE(o)/10, y=this.buffer.readInt32LE(o+4)/10;
             if(Math.abs(y-fix.y)>r)continue;
             const dx=(x-fix.x)*gs,dy=(y-fix.y)*gs,along=dx*hx+dy*hy;
-            if(along<0||along>RANGE||Math.abs(dx*hy-dy*hx)>30)continue;
+            if(along<0||along>range||Math.abs(dx*hy-dy*hx)>30)continue;
             if(!best || along<best.dist || (along===best.dist && best.potential&&!uncertain))best={x,y,dist:along,ms:this.buffer[o+9],source:'Lufop',kind:KINDS[kind],potential:uncertain,country:this.buffer.toString('ascii',o+10,o+12)};
         }
         return best;

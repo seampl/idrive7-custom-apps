@@ -25,7 +25,7 @@ const Car = require('./kit/car');
 const { LimitPack } = require('./limitpack');
 const { Matcher } = require('./matcher');
 const { Position, DemoDrive } = require('./position');
-const { Cameras, camText } = require('./cameras');
+const { Cameras, camText, CAMERA_RANGES, cameraRange } = require('./cameras');
 const { CameraSound } = require('./camera_sound');
 const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
 const { Outputs, TARGETS } = require('./outputs');
@@ -226,13 +226,14 @@ class Engine {
         if (this.pair.active && !this.pair.parked()) this.pair.close('Car moving or speed unknown');
         if (!this.demo && this.settings.get('dataSource') !== 'osm') this.tomtom.tick(this.fix,this.speed,this.res && this.res.state === 'match' ? this.res.way : 0,now);
         this.camera = null;
+        const warningDistance=cameraRange(this.settings.get('cameraDistance'));
         if (this.settings.get('cameras') === 'warn' && this.fix && this.region && this.res && this.res.state === 'match' && this.matcher.heading != null) {
             try {
                 if (this.cameraRegion !== this.region || !this.cams) {
                     this.cams = new Cameras(this.pack.camerasFor(this.res.piece));
                     this.cameraRegion = this.region;
                 }
-                this.camera = this.cams.update(this.fix, this.matcher.heading, now);
+                this.camera = this.cams.update(this.fix, this.matcher.heading, now, warningDistance);
             } catch (e) {
                 this.cams = null; this.cameraRegion = null;
                 this.log.warn('camera data: ' + String(e.message || e));
@@ -242,7 +243,7 @@ class Engine {
         }
         if (this.settings.get('cameras') === 'warn' && !this.demo) {
             const heading=this.cameraHeading.update(this.fix,this.speed,now);
-            const extra=this.lufop&&this.lufop.ahead(this.fix,heading,this.settings.get('cameraPotential')===true);
+            const extra=this.lufop&&this.lufop.ahead(this.fix,heading,this.settings.get('cameraPotential')===true,warningDistance);
             this.camera=chooseCamera(this.camera,extra);
         } else this.cameraHeading.reset();
         this._decide(now);
@@ -536,6 +537,8 @@ mgu.run({
             once('nolim', nolim, () => ui.selected('SL_NOLIMIT', nolim));
             const cams = Math.max(0, CAMS.indexOf(s.get('cameras')));
             once('cams', cams, () => ui.selected('SL_CAMS', cams));
+            const warningDistance=CAMERA_RANGES.indexOf(cameraRange(s.get('cameraDistance')));
+            once('cameraDistance',warningDistance,()=>ui.selected('SL_CAMERA_DISTANCE',warningDistance));
             once('cameraSound',s.get('cameraSound')===true,()=>ui.checked('SL_CAMERA_SOUND',s.get('cameraSound')===true));
             once('limit', lim, () => ui.text('SL_LIMIT', lim));
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
@@ -603,6 +606,7 @@ mgu.run({
         ui.onClick('SL_OVER', (ev) => { const v = OVER[ev.row]; if (v != null) { done.over = ev.row; s.set('overspeed', v); } });
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
         ui.onClick('SL_CAMS', (ev) => { const v = CAMS[ev.row]; if (v) { done.cams = ev.row; s.set('cameras', v); } });
+        ui.onClick('SL_CAMERA_DISTANCE',ev=>{const d=CAMERA_RANGES[ev.row];if(d)s.set('cameraDistance',d);});
         ui.onClick('SL_CAMERA_SOUND',()=>s.set('cameraSound',s.get('cameraSound')!==true));
         ui.onClick('SL_LUFOP_POTENTIAL',()=>s.set('cameraPotential',s.get('cameraPotential')!==true));
         ui.onClick('SL_LUFOP_IMPORT',()=>{engine.importLufop();render();});

@@ -172,7 +172,7 @@ const ops = (op) => got.filter((g) => g.t === 'J' && g.m.op === op).map((g) => g
     const {drawSign,signLayout}=require(path.join(js,'sign'));
     for (const size of [70,110,180]) {
         for (const view of [{limit:null,unlimited:true},{limit:120,conditional:{limit:100,plate:'WET'}},{limit:50,conditional:{limit:30,plate:'22:00-06:00'}},{limit:null,conditional:{limit:80,plate:'RAIN'}}]) {
-            for (const camera of ['', '350 m']) for (const pillLeft of [true,false]) {
+            for (const camera of ['', '350 m', '1000 m', '? 1150 m']) for (const pillLeft of [true,false]) {
                 const opts=Object.assign({},view,{size,scale:2,camera,pillLeft});
                 const l=signLayout(size,opts), p=drawSign(view.limit,opts);
                 check(p.w===2*l.w && p.h===2*l.h && p.px.length===p.w*p.h*4,'special sign texture matches logical geometry');

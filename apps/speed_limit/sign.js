@@ -68,12 +68,13 @@ function pill(size) {
 }
 let measure = null;
 /** The width of the picture: the sign alone, or with the camera pill (one width for every distance: sized for the
- * widest, "400 m", so the picture keeps its size while the distance counts down). */
+ * three-digit distance, expanding only for a wider label). */
 function signWidth(size, camera) {
     if (!camera) return size;
     const P = pill(size);
     if (!measure) measure = new Canvas(1, 1);
-    const tw = measure.textWidth(String(camera).charAt(0)==='?'?'? 400 m':'400 m', P.ts, { literal: true, font: 'bold' });
+    const opts={literal:true,font:'bold'}, text=String(camera);
+    const tw=Math.max(measure.textWidth(text.charAt(0)==='?'?'? 888 m':'888 m',P.ts,opts),measure.textWidth(text,P.ts,opts));
     return Math.ceil(P.gx + P.g * 0.62 + 2 + tw + P.h * 0.38);
 }
 

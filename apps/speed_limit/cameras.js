@@ -15,7 +15,9 @@
  */
 const { groundScale } = require('./limitpack');
 
-const RANGE = 400, CROSS = 30, GATE = 60, PASSED = 10, KEEP_CROSS = 60;
+const RANGE = 600, CROSS = 30, GATE = 60, PASSED = 10, KEEP_CROSS = 60;
+const CAMERA_RANGES = Object.freeze([300,400,500,600,800,1000]);
+function cameraRange(value) { const n=Number(value); return CAMERA_RANGES.indexOf(n)>=0?n:RANGE; }
 
 function angDiff(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
 
@@ -31,7 +33,9 @@ class Cameras {
         return { along: dx * hx + dy * hy, cross: Math.abs(dx * hy - dy * hx) };
     }
 
-    update(fix, heading, now) {
+    update(fix, heading, now, distance) {
+        const range=cameraRange(distance);
+        if(this.range!==range){this.reset();this.range=range;}
         const c = this.c;
         if (!c.n || !fix) return this.cur >= 0 && this.last != null ? this._out(this.last) : null;
         if (heading == null) return this.cur >= 0 && this.last ? this._out(this.last) : null;
@@ -39,15 +43,15 @@ class Cameras {
         // the one warned about: until passed, or well off the car's line (it turned away)
         if (this.cur >= 0) {
             const r = this._rel(this.cur, fix.x, fix.y, hx, hy, gs);
-            if (r.along < -PASSED || r.along > RANGE + 150 || r.cross > KEEP_CROSS) this.cur = -1;
+            if (r.along < -PASSED || r.along > range + 150 || r.cross > KEEP_CROSS) this.cur = -1;
             else { this.last = r.along; return this._out(r.along); }
         }
-        const box = RANGE / gs;
+        const box = (range + CROSS) / gs;
         let best = -1, bestAlong = Infinity;
         for (let i = 0; i < c.n; i++) {
             if (Math.abs(c.x[i] - fix.x) > box || Math.abs(c.y[i] - fix.y) > box) continue;
             const r = this._rel(i, fix.x, fix.y, hx, hy, gs);
-            if (r.along < 0 || r.along > RANGE || r.cross > CROSS) continue;
+            if (r.along < 0 || r.along > range || r.cross > CROSS) continue;
             if (c.dir[i] >= 0 && angDiff(heading, c.dir[i]) > GATE) continue;
             if (r.along < bestAlong) { best = i; bestAlong = r.along; }
         }
@@ -67,4 +71,4 @@ function camText(dist) {
     return d + ' m';
 }
 
-module.exports = { Cameras, camText, RANGE };
+module.exports = { Cameras, camText, RANGE, CAMERA_RANGES, cameraRange };

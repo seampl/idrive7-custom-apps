@@ -7,6 +7,7 @@ function fixture(rows){
     rows.forEach((r,i)=>{const o=12+meta.length+i*12;b.writeInt32LE(r[0]*10,o);b.writeInt32LE(r[1]*10,o+4);b[o+8]=r[2];b[o+9]=80;b.write('FR',o+10);});
     return b;
 }
+const {Cameras,CAMERA_RANGES,cameraRange}=require('../../apps/speed_limit/cameras');
 const bytes=fixture([[-100,100,0],[0,-100,0],[0,100,7],[0,300,0],[100,100,0]]);
 const pack=new CameraPack(bytes),fix={x:0,y:0,heading:0};
 assert.strictEqual(pack.fixed,4);assert.strictEqual(pack.ahead(fix,0,false).dist,300);
@@ -15,6 +16,26 @@ assert.strictEqual(pack.ahead(fix,180,false).dist,100);
 assert.strictEqual(pack.ahead({x:1000,y:0},0,true),null);
 assert.strictEqual(pack.ahead(fix,null,true),null);
 assert.throws(()=>new CameraPack(bytes.slice(0,-1)));
+assert.strictEqual(cameraRange(undefined),600);
+assert.strictEqual(cameraRange('800'),800);
+assert.strictEqual(cameraRange(-1),600);
+assert.strictEqual(cameraRange(99999),600);
+const far=new CameraPack(fixture([[0,600,0]]));
+const osm=new Cameras({n:1,x:[0],y:[600],ms:[80],dir:[0]});
+for(const range of CAMERA_RANGES){
+    osm.reset();
+    const outside={x:0,y:600-(range+1),heading:0};
+    const inside={x:0,y:600-(range-1),heading:0};
+    assert.strictEqual(far.ahead(outside,0,false,range),null);
+    assert.strictEqual(osm.update(outside,0,0,range),null);
+    assert(far.ahead(inside,0,false,range));
+    assert(osm.update(inside,0,0,range));
+}
+assert(far.ahead(fix,0,false));
+assert.strictEqual(far.ahead(fix,0,false,400),null);
+osm.reset();assert(osm.update(fix,0,0,600));
+assert.strictEqual(osm.update(fix,0,0,400),null);
+assert(osm.update(fix,0,0,800));
 assert.throws(()=>new CameraPack(fixture([[10,0,0],[0,0,0]])));
 assert.throws(()=>new CameraPack(fixture([[0,0,99]])));
 const h=new CameraHeading();

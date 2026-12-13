@@ -269,11 +269,11 @@ const C = pack.cameras;
 let ci = -1;
 for (let i = 0; i < C.n; i++) if (C.dir[i] >= 0) { ci = i; break; }
 function approach(dirDeg, offsetM) {
-    // drive straight at 50 km/h (2 fixes a second) from 500 m before camera ci to 50 m past it, along dirDeg
+    // drive straight at 50 km/h (2 fixes a second) from 800 m before camera ci to 50 m past it, along dirDeg
     const cams = new Cameras(C), gs = groundScale(C.y[ci]), hr = dirDeg * Math.PI / 180;
     const sx = Math.sin(hr), sy = Math.cos(hr), ox = Math.cos(hr) * offsetM / gs, oy = -Math.sin(hr) * offsetM / gs;
     const seen = [];
-    for (let s = -500; s <= 50; s += 7) {
+    for (let s = -800; s <= 50; s += 7) {
         const x = C.x[ci] + sx * s / gs + ox, y = C.y[ci] + sy * s / gs + oy;
         const r = cams.update({ x, y }, dirDeg, 0);
         seen.push({ s, dist: r ? r.dist : null });
@@ -286,7 +286,7 @@ else {
     const a = approach(d, 0), first = a.find((p) => p.dist !== null);
     const warnAt = first ? -first.s : 0, after = a.filter((p) => p.s > 15 && p.dist !== null).length;
     const down = a.filter((p) => p.dist !== null).every((p, i, arr) => i === 0 || p.dist <= arr[i - 1].dist + 0.01);
-    let ok = first && warnAt <= 400 && warnAt > 380 && after === 0 && down;
+    let ok = first && warnAt <= 600 && warnAt > 580 && after === 0 && down;
     console.log('  ' + (ok ? 'ok   ' : 'FAIL ') + 'driving the way it checks (' + d + ' deg): warned from ' + warnAt + ' m, counting down, gone once passed');
     if (!ok) failures.push('camera: not warned as it should be ahead');
     const b = approach((d + 180) % 360, 0);
