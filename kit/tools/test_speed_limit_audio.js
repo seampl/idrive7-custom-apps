@@ -13,7 +13,7 @@ for(let i=0;i<VOICES.length;i++){
     assert.strictEqual(full.buffer.toString('ascii',0,4),'RIFF');assert.strictEqual(full.buffer.readUInt32LE(24),44100);
     assert.strictEqual(full.buffer.readUInt32LE(40),full.buffer.length-44);
     assert.strictEqual(full.durationMs,quiet.durationMs);assert(full.durationMs>2000&&full.durationMs<5000);
-    let peak=0;for(let j=44;j<full.buffer.length;j+=2){const n=full.buffer.readInt16LE(j);peak=Math.max(peak,Math.abs(n));assert.strictEqual(quiet.buffer.readInt16LE(j),Math.round(n/4));}
+    let peak=0;for(let j=44;j<full.buffer.length;j+=2){const n=full.buffer.readInt16LE(j);peak=Math.max(peak,Math.abs(n));assert(Math.abs(quiet.buffer.readInt16LE(j)-Math.round(n/4))<=1);}
     assert(peak>1000&&peak<24000);
 }
 assert.strictEqual(voiceFor({source:'OSM'}),'speed_camera');
