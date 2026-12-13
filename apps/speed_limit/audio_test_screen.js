@@ -20,6 +20,7 @@ function setup(ctx){
         const ready=!!park.parked()&&!engine.busy&&!engine.locked;
         if(engine.busy&&!engine.cancel&&!park.parked())engine.stop();
         text('AT_PARK',park.text());text('AT_STATUS',engine.status);text('AT_ROUTE',engine.route);text('AT_PLAYER',engine.player);
+        text('AT_STAGE',engine.stage);text('AT_CHANNELS',engine.channels);
         text('AT_LAST','Last result: '+last);
         ['AT_OVERLAY','AT_INTERRUPT','AT_MEDIA'].forEach(id=>enable(id,ready));
         enable('AT_SCAN',!!park.parked()&&!engine.busy);enable('AT_STOP',engine.busy);
