@@ -29,6 +29,7 @@ const { Cameras, camText, CAMERA_RANGES, cameraRange } = require('./cameras');
 const { CameraSound } = require('./camera_sound');
 const { MODES, VOLUMES, mode: soundMode, volume: soundVolume } = require('./camera_voice');
 const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
+const { Blitzer, mergeCamera } = require('./blitzer_live');
 const { Outputs, TARGETS } = require('./outputs');
 const { Fixes } = require('./fixes');
 const { unmerc } = require('./limitpack');
@@ -64,6 +65,7 @@ class Engine {
         this.drive = { key: '', minute: 0, n: 0 };   // the drive log's last line and its lines this minute
         this.position = new Position(this.signals, this.log);
         this.tomtom = new TomTom(bg.dataDir || '.');
+        this.blitzer = new Blitzer(this.log);
         this.pair = new PhonePair(key => { this.tomtom.save(key); this.settings.set('dataSource','hybrid'); }, () => this._changed(), () => this.active && this.position.speedKmh(Date.now()) !== null && this.position.speedKmh(Date.now()) < 2, this.log);
         this.outputs = new Outputs(APP_ID, this.log, this.settings);
         this.demoOn = false;   // the PC's emulator and preview; never set in a car
@@ -87,12 +89,14 @@ class Engine {
         this.cameraHeading = new CameraHeading();
         this.listeners = [];
         this.cameraSound = new CameraSound(this.signals,()=>this.active&&!this.demoOn&&this.settings.get('cameraSound')===true&&this.settings.get('cameras')==='warn',this.log,null,()=>({mode:soundMode(this.settings),volume:soundVolume(this.settings.get('cameraVolume'))}));
-        if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>this.cameraSound.shutdown());
+        if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>{this.cameraSound.shutdown();this.blitzer.stop();});
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
             if ((k === 'cameraSound' && this.settings.get('cameraSound')!==true)||(k === 'cameras' && this.settings.get('cameras')!=='warn')) this.cameraSound.cancel();
+            if (k === 'blitzerLive' && this.settings.get('blitzerLive')!==true) { this.blitzer.stop(); if(this.camera&&this.camera.source==='Blitzer'){this.camera=null;this._decide(Date.now());} }
             if (k === 'dataSource') { this.tomtom.stop(); this._decide(Date.now()); }
             if (k === 'cameras' && this.settings.get('cameras') !== 'warn') {
+                this.blitzer.stop();
                 this.camera = null; this.cams = null; this.cameraRegion = null; this.cameraHeading.reset();
                 this._decide(Date.now());
             }
@@ -155,7 +159,7 @@ class Engine {
             clearTimeout(this.timer); this.timer = null;
             this.cameraSound.cancel();
             this.position.stop().catch(() => {});
-            this.tomtom.stop();
+            this.tomtom.stop();this.blitzer.stop();
             if (this.pair.active) this.pair.close();
             this.outputs.stop();
             if (this.pack) this.pack.close();
@@ -246,7 +250,11 @@ class Engine {
             const heading=this.cameraHeading.update(this.fix,this.speed,now);
             const extra=this.lufop&&this.lufop.ahead(this.fix,heading,this.settings.get('cameraPotential')===true,warningDistance);
             this.camera=chooseCamera(this.camera,extra);
-        } else this.cameraHeading.reset();
+            if(this.settings.get('blitzerLive')===true){
+                this.blitzer.enable();this.blitzer.tick(this.fix,this.speed,now);
+                this.camera=mergeCamera(this.camera,this.blitzer.ahead(this.fix,heading,warningDistance,now));
+            }else if(this.blitzer.enabled)this.blitzer.stop();
+        } else {this.cameraHeading.reset();if(this.blitzer.enabled)this.blitzer.stop();}
         this._decide(now);
         this.outputs.update(this.outputView(now), now);
         try {
@@ -548,6 +556,9 @@ mgu.run({
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
             once('cameraData', cameraDataText(engine), () => ui.text('SL_CAM_DATA', cameraDataText(engine)));
             once('lufopInfo',engine.lufopInfo,()=>ui.text('SL_LUFOP_INFO','Lufop: '+engine.lufopInfo));
+            const blitzerStatus=engine.blitzer.text(Date.now());
+            once('blitzerLive',s.get('blitzerLive')===true,()=>ui.checked('SL_BLITZER_LIVE',s.get('blitzerLive')===true));
+            once('blitzerStatus',blitzerStatus,()=>ui.text('SL_BLITZER_STATUS','Blitzer: '+blitzerStatus));
             once('lufopImport',engine.lufopImport,()=>ui.text('SL_LUFOP_IMPORT_STATUS',engine.lufopImport||'-'));
             once('lufopPotential',s.get('cameraPotential')===true,()=>ui.checked('SL_LUFOP_POTENTIAL',s.get('cameraPotential')===true));
             once('lufopParked',engine.pair.parked(),()=>ui.enabled('SL_LUFOP_IMPORT',engine.pair.parked()));
@@ -612,6 +623,7 @@ mgu.run({
         ui.onClick('SL_CAMERA_DISTANCE',ev=>{const d=CAMERA_RANGES[ev.row];if(d)s.set('cameraDistance',d);});
         ui.onClick('SL_CAMERA_SOUND',ev=>{const m=MODES[ev.row];if(!m)return;if(m==='off')s.set('cameraSound',false);else {s.set('cameraSoundType',m);s.set('cameraSound',true);}});
         ui.onClick('SL_CAMERA_VOLUME',ev=>{const v=VOLUMES[ev.row];if(v)s.set('cameraVolume',v);});
+        ui.onClick('SL_BLITZER_LIVE',()=>s.set('blitzerLive',s.get('blitzerLive')!==true));
         ui.onClick('SL_LUFOP_POTENTIAL',()=>s.set('cameraPotential',s.get('cameraPotential')!==true));
         ui.onClick('SL_LUFOP_IMPORT',()=>{engine.importLufop();render();});
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });

@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.43 | Yes | Position, speed and power state; manual parked audio tests |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.44 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
@@ -192,3 +192,5 @@ Speed Limit 1.0.41 plays the same tested MP3 double beep through Overlay when a 
 Speed Limit 1.0.42 adds Camera warning distance (300/400/500/600/800/1000 m), default 600 m, applied to both OSM and Lufop and saved with the app settings. The existing Overlay alert follows the detected camera and is unchanged. The distance is a forward projection, not a routed driving distance. Camera pill sizing also accommodates four-digit distances.
 
 Speed Limit 1.0.43 bundles five Polish Zuzanna alerts (HeyGen stock voice, 1.1x speed). Camera sound offers Off, Beep, and Zuzanna PL; previously disabled sound stays disabled. Warning volume adjusts sample amplitude only (25/50/75/100%, default 75%). The default is voice. Known Lufop red-light and section cameras have dedicated alerts; generic OSM uses speed-camera voice; possible locations are never announced as confirmed police. The police clip is available for parked preview and future verified live data only. Overlay playback uses stereo 44.1 kHz PCM WAV with a short lead-in and duration-aware cleanup. Map data and visual warning distances are unchanged.
+
+Speed Limit 1.0.44 adds opt-in experimental Blitzer live support. When enabled with camera warnings, the app requests a coarse local map bounding box while moving, at most once per minute, from the public map endpoint, subject to provider terms and local laws. No account credentials or exact GPS point are sent; the approximate search area and connection IP are visible to the provider. Only recent supported community reports are accepted, with a two-minute in-memory cache; unknown types and clusters are ignored. Police reports use the possible-control voice, not a confirmed-police claim. Network failure leaves offline OSM/Lufop unaffected; access denial stops requests until disabled/re-enabled. No retry bypass, report uploads, or persisted live dataset. The integration is disabled by default; enable only with permission to use the service this way. Reference schema: somansch/blitzer. Real head-unit connectivity and report coverage are not yet validated.

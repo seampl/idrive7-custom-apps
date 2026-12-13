@@ -2,7 +2,7 @@
   "id": "speed_limit",
   "title": "Speed Limit Trip (test)",
   "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page. Independent Lufop offline camera database with parked USB import and optional potential locations. Parked-only experimental audio channel tests in settings. Automatic camera alert through tested Overlay audio channel. Polish Zuzanna voice alerts and independent sample volume.",
-  "version": "1.0.43",
+  "version": "1.0.44",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
@@ -156,6 +156,16 @@
           "text",
           "SL_LUFOP_INFO",
           "Lufop: Not loaded"
+        ],
+        [
+          "checkbox",
+          "SL_BLITZER_LIVE",
+          "Blitzer live (experimental)"
+        ],
+        [
+          "text",
+          "SL_BLITZER_STATUS",
+          "Blitzer: Off"
         ],
         [
           "text",
@@ -1129,6 +1139,13 @@
         75,
         100
       ],
+      "hidden": true
+    },
+    {
+      "key": "blitzerLive",
+      "label": "Blitzer live (experimental)",
+      "type": "bool",
+      "default": false,
       "hidden": true
     }
   ],
