@@ -56,7 +56,7 @@ class Cameras {
         return best >= 0 ? this._out(bestAlong) : null;
     }
 
-    _out(along) { return { dist: Math.max(0, along), ms: this.cur >= 0 ? this.c.ms[this.cur] || 0 : 0 }; }
+    _out(along) { return { dist: Math.max(0, along), ms: this.cur >= 0 ? this.c.ms[this.cur] || 0 : 0, x: this.c.x[this.cur], y: this.c.y[this.cur] }; }
 
     reset() { this.cur = -1; this.last = null; }
 }

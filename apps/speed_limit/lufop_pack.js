@@ -47,7 +47,7 @@ class CameraPack {
             if(Math.abs(y-fix.y)>r)continue;
             const dx=(x-fix.x)*gs,dy=(y-fix.y)*gs,along=dx*hx+dy*hy;
             if(along<0||along>RANGE||Math.abs(dx*hy-dy*hx)>30)continue;
-            if(!best || along<best.dist || (along===best.dist && best.potential&&!uncertain))best={dist:along,ms:this.buffer[o+9],source:'Lufop',kind:KINDS[kind],potential:uncertain,country:this.buffer.toString('ascii',o+10,o+12)};
+            if(!best || along<best.dist || (along===best.dist && best.potential&&!uncertain))best={x,y,dist:along,ms:this.buffer[o+9],source:'Lufop',kind:KINDS[kind],potential:uncertain,country:this.buffer.toString('ascii',o+10,o+12)};
         }
         return best;
     }

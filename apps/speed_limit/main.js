@@ -26,6 +26,7 @@ const { LimitPack } = require('./limitpack');
 const { Matcher } = require('./matcher');
 const { Position, DemoDrive } = require('./position');
 const { Cameras, camText } = require('./cameras');
+const { CameraSound } = require('./camera_sound');
 const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
 const { Outputs, TARGETS } = require('./outputs');
 const { Fixes } = require('./fixes');
@@ -84,8 +85,11 @@ class Engine {
         this.lufop = null; this.lufopInfo = 'Not loaded'; this.lufopImport = '';
         this.cameraHeading = new CameraHeading();
         this.listeners = [];
+        this.cameraSound = new CameraSound(this.signals,()=>this.active&&!this.demoOn&&this.settings.get('cameraSound')===true&&this.settings.get('cameras')==='warn',this.log);
+        if(bg.app&&bg.app.on)bg.app.on('shutdown',()=>this.cameraSound.shutdown());
         this.settings.onChange((k) => {
             if (k === 'show') this._evaluate();
+            if ((k === 'cameraSound' && this.settings.get('cameraSound')!==true)||(k === 'cameras' && this.settings.get('cameras')!=='warn')) this.cameraSound.cancel();
             if (k === 'dataSource') { this.tomtom.stop(); this._decide(Date.now()); }
             if (k === 'cameras' && this.settings.get('cameras') !== 'warn') {
                 this.camera = null; this.cams = null; this.cameraRegion = null; this.cameraHeading.reset();
@@ -148,6 +152,7 @@ class Engine {
         } else {
             this.log.info((this.enabled() ? 'car off' : 'switched off') + ': idle (subscriptions dropped, map closed, HUD and cluster given back)');
             clearTimeout(this.timer); this.timer = null;
+            this.cameraSound.cancel();
             this.position.stop().catch(() => {});
             this.tomtom.stop();
             if (this.pair.active) this.pair.close();
@@ -242,6 +247,9 @@ class Engine {
         } else this.cameraHeading.reset();
         this._decide(now);
         this.outputs.update(this.outputView(now), now);
+        try {
+            this.cameraSound.update(this.fix&&Number.isFinite(this.speed)&&this.speed>=2&&!this.preview?this.camera:null,now);
+        } catch(e) { this.log.warn('camera sound: '+String(e.message||e)); }
         if (this.settings.get('driveLog') !== false) this._driveLog(now);
         this._changed();
     }
@@ -528,6 +536,7 @@ mgu.run({
             once('nolim', nolim, () => ui.selected('SL_NOLIMIT', nolim));
             const cams = Math.max(0, CAMS.indexOf(s.get('cameras')));
             once('cams', cams, () => ui.selected('SL_CAMS', cams));
+            once('cameraSound',s.get('cameraSound')===true,()=>ui.checked('SL_CAMERA_SOUND',s.get('cameraSound')===true));
             once('limit', lim, () => ui.text('SL_LIMIT', lim));
             once('keep', !!s.get('hudKeep'), () => ui.checked('SL_HUD_KEEP', !!s.get('hudKeep')));
             once('map', mapText(engine), () => ui.text('SL_MAP', mapText(engine)));
@@ -594,6 +603,7 @@ mgu.run({
         ui.onClick('SL_OVER', (ev) => { const v = OVER[ev.row]; if (v != null) { done.over = ev.row; s.set('overspeed', v); } });
         ui.onClick('SL_NOLIMIT', (ev) => { const v = NOLIMIT[ev.row]; if (v) { done.nolim = ev.row; s.set('noLimit', v); } });
         ui.onClick('SL_CAMS', (ev) => { const v = CAMS[ev.row]; if (v) { done.cams = ev.row; s.set('cameras', v); } });
+        ui.onClick('SL_CAMERA_SOUND',()=>s.set('cameraSound',s.get('cameraSound')!==true));
         ui.onClick('SL_LUFOP_POTENTIAL',()=>s.set('cameraPotential',s.get('cameraPotential')!==true));
         ui.onClick('SL_LUFOP_IMPORT',()=>{engine.importLufop();render();});
         ui.onClick('SL_HUD_KEEP', () => { if (on(placeOf('hud'))) s.set('hudKeep', !s.get('hudKeep')); });
@@ -664,7 +674,7 @@ mgu.run({
         ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); engine.stopPreview(); if (engine.pair.code) engine.pair.close(); } });
         setupPairScreen(ctx, engine);
         qrScreen(ctx, engine);
-        try { require('./audio_test_screen').setup(ctx); }
+        try { require('./audio_test_screen').setup(ctx,engine.cameraSound); }
         catch (e) { ctx.log.warn('Audio test setup: ' + String(e.message || e)); }
         render();
 

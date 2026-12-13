@@ -1,0 +1,48 @@
+'use strict';
+const {AudioTest}=require('./audio_test');
+const {groundScale}=require('./limitpack');
+const MEMORY_MS=120000;
+class CameraSound {
+    constructor(signals,allowed,log,player){
+        this.allowed=allowed;this.log=log;this.manual=false;this.manualPark=()=>false;
+        this.listener=null;this.recent=[];this.stopped=false;
+        this.player=player||new AudioTest(signals,()=>!this.stopped&&(this.manual?this.manualPark():this.allowed()),()=>this.changed(),{log});
+    }
+    changed(){
+        if(this.listener)this.listener();
+        if(!this.manual&&!this.player.busy&&this.player.am){
+            const proxy=this.player.am;this.player.am=null;
+            if(proxy.shutdown)Promise.resolve().then(()=>proxy.shutdown()).catch(()=>{});
+        }
+    }
+    open(park){
+        this.manual=true;this.manualPark=park;
+        if(this.player.busy)this.player.stop();
+    }
+    close(){
+        if(!this.manual)return;
+        if(this.player.busy)this.player.stop();
+        this.manual=false;this.manualPark=()=>false;this.changed();
+    }
+    cancel(){
+        if(!this.manual&&this.player.busy)this.player.stop();
+    }
+    shutdown(){
+        this.stopped=true;if(this.player.busy)this.player.stop();
+        this.manual=false;this.changed();
+    }
+    update(camera,now){
+        if(!this.allowed()){this.cancel();return false;}
+        if(this.stopped||this.manual||this.player.busy||this.player.locked||!camera)return false;
+        if(!Number.isFinite(camera.x)||!Number.isFinite(camera.y)||!Number.isFinite(camera.dist))return false;
+        this.recent=this.recent.filter(c=>now-c.at<MEMORY_MS);
+        const scale=groundScale(camera.y);
+        if(this.recent.some(c=>Math.hypot(c.x-camera.x,c.y-camera.y)*scale<=50))return false;
+        this.recent.push({x:camera.x,y:camera.y,at:now});
+        if(this.recent.length>32)this.recent.shift();
+        this.log.info('camera sound: '+(camera.source||'OSM')+' / '+Math.round(camera.dist)+' m');
+        Promise.resolve(this.player.run('Overlay','mp3','Automatic camera warning')).catch(e=>this.log.warn('camera sound: '+String(e.message||e)));
+        return true;
+    }
+}
+module.exports={CameraSound};
