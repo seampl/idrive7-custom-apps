@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit Trip (test)](#speed-limit) | 1.0.44 | Yes | Position, speed and power state; manual parked audio tests |
+| [Speed Limit Trip (test)](#speed-limit) | 1.0.45 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
