@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ntfy.sh; base-uri 'none'; form-action 'none'"><title>Speed Limit – Pair</title><style>
 :root{color-scheme:dark;font:16px system-ui;background:#111720;color:#eaf1f7}body{max-width:480px;margin:32px auto;padding:0 20px}h1{font-size:26px}p{line-height:1.45;color:#c4cbd3}label{display:block;font-weight:600;margin:22px 0 8px}input,textarea,button{box-sizing:border-box;width:100%;font:inherit;border:1px solid #536274;border-radius:10px;padding:12px;background:#1e2835;color:#fff}button{background:#275c91;margin-top:22px;font-weight:700;cursor:pointer}button:disabled{opacity:.55}textarea{resize:vertical}#status{white-space:pre-wrap}small{color:#aab7c4}
-</style></head><body><h1>Speed Limit · TomTom</h1><p>Park the car, open <b>Pair via phone</b> (or <b>Show phone link</b> in older versions). Keep the app menu open.</p><label for="pair">Pairing code or full link</label><textarea id="pair" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste both code lines, or the full link"></textarea><label for="key">TomTom API key</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="send" type="button">Send encrypted key to car</button><p id="status" role="status" aria-live="polite"></p><small>The key is encrypted on this phone, not stored by the page. Only the encrypted message is sent to ntfy.sh. Confirm “Key saved” on the car.</small><script>
+</style></head><body><h1>Speed Limit · TomTom</h1><p>Park the car, open <b>Pair via phone</b> (or <b>Show phone link</b> in older versions). Keep the pairing screen or app menu open.</p><label for="pair">Pairing code or full link</label><textarea id="pair" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste both code lines, or the full link"></textarea><label for="key">TomTom API key</label><input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="send" type="button">Send encrypted key to car</button><p id="status" role="status" aria-live="polite"></p><small>The key is encrypted on this phone, not stored by the page. Only the encrypted message is sent to ntfy.sh. Confirm “Key saved” on the car.</small><script>
 'use strict';
 const byId=id=>document.getElementById(id);
 const enc=new TextEncoder();
@@ -16,6 +16,12 @@ async function pairing(value){
     const m=/^https:\/\/(?:hexlay|seampl)\.github\.io\/idrive7-custom-apps\/(?:copilot|speed-limit)\.html\?channel=(bmw_copilot_[a-f0-9]{24})#k=([a-f0-9]{64})$/.exec(s);
     if(!m)throw Error('Use exactly 32 hexadecimal characters from both code lines, or the complete pairing link.');
     return {channel:m[1],secret:m[2]};
+}
+const fromQr = location.href;
+if (/^https:\/\/seampl\.github\.io\/idrive7-custom-apps\/speed-limit\.html\?channel=bmw_copilot_[a-f0-9]{24}#k=[a-f0-9]{64}$/.test(fromQr)) {
+    byId('pair').value = fromQr;
+    history.replaceState(null, '', location.pathname);
+    byId('status').textContent = 'Pairing link loaded. Enter your TomTom API key.';
 }
 byId('send').addEventListener('click',async()=>{
     const button=byId('send'),status=byId('status'),input=byId('key');
