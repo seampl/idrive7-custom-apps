@@ -188,3 +188,45 @@ assert.strictEqual(limitOf(special,0,{explicitOnly:true}).limit,null);
 assert.strictEqual(limitOf({limF:0,limB:0,src:SRC.VAR,unlimitedF:true,flags:1},0,{explicitOnly:true}).unlimited,true);
 assert.strictEqual(limitOf({limF:0,limB:0,src:SRC.NONE,flags:0},1,{explicitOnly:true}).unlimited,false);
 console.log('PASS special limits and directional conditions');
+
+const { setupPairScreen, pairPng } = require('../../apps/speed_limit/pair_screen');
+const { Canvas } = require('../runtime/canvas');
+const qrSpec = spec.screens.find(s => s.name === 'SL_PAIR');
+assert.strictEqual(qrSpec.kind, 'menu');
+assert(qrSpec.items.some(i => i[0] === 'graphic' && i[1] === 'SL_PAIR_GFX'));
+const qrRoot = usbFs.mkdtempSync(path.join(usbOs.tmpdir(), 'sli-qr-'));
+const imageUrl = pair.PAGE + '?channel=bmw_copilot_' + 'a'.repeat(24) + '#k=' + 'b'.repeat(64);
+const png = pairPng(imageUrl, Canvas);
+assert.strictEqual(png.slice(0,8).toString('hex'), '89504e470d0a1a0a');
+assert(png.readUInt32BE(16) <= 400 && png.readUInt32BE(16) === png.readUInt32BE(20));
+if (process.env.SL_QR_TEST_PNG) usbFs.writeFileSync(process.env.SL_QR_TEST_PNG, png);
+(async () => {
+    let vis, calls = [], clicks = {}, files = [], nowParked = true;
+    const mockPair = { active: true, url: imageUrl, status: 'Scan', parked: () => nowParked,
+        close() { this.active = false; this.url = ''; this.status = 'Closed'; },
+        open() { this.active = true; this.url = imageUrl; this.status = 'Scan'; return true; } };
+    const rb = { createResourceHandles: ([f]) => { assert(usbFs.existsSync(f)); files.push(f); calls.push('create'); },
+        destroyResourceHandles: ([f]) => { assert(files.indexOf(f) >= 0); calls.push('destroy'); } };
+    const ui = { rhmi: { getResourceBundle: () => rb, flush: () => calls.push('flush') },
+        comp: () => ({ setValue: (row, cell, file, kind) => {
+            assert.strictEqual(row, 0); assert.strictEqual(cell, 'Graphic'); assert.strictEqual(kind, 'ResourceId');
+            assert(usbFs.existsSync(file)); assert.strictEqual(usbFs.statSync(file).mode & 0o777, 0o644); calls.push('graphic');
+        } }), text: () => {}, visible: () => {}, close: () => {}, onVisible: fn => { vis = fn; },
+        onClick: (name, fn) => { clicks[name] = fn; } };
+    const screen = setupPairScreen({ ui, log: { warn: () => { calls.push('warn'); } } }, { pair: mockPair }, { Canvas, root: qrRoot });
+    try {
+        vis('SL_PAIR', true);
+        await screen.refresh();
+        assert.deepStrictEqual(calls, ['create', 'graphic', 'flush']);
+        await screen.refresh();
+        assert.strictEqual(files.length, 1);
+        nowParked = false;
+        await screen.refresh();
+        assert(!mockPair.active && !usbFs.existsSync(files[0]));
+        vis('SL_PAIR', false);
+        await screen.refresh();
+        assert.deepStrictEqual(usbFs.readdirSync(qrRoot), []);
+        assert(!calls.includes('warn'));
+        console.log('PASS native QR resource, parked gate and cleanup');
+    } finally { screen.stop(); await screen.refresh(); usbFs.rmdirSync(qrRoot); }
+})().catch(err => { console.error(err); process.exitCode = 1; });
