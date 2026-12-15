@@ -40,7 +40,7 @@ function setupPairScreen(ctx, engine, deps) {
     };
     const render = async () => {
         if (!active) { await cleanup(); return; }
-        if (!pair.parked()) pair.close('Stop car first');
+        if (!pair.parked() && pair.active) pair.close('Stop car first');
         const url = pair.active ? pair.url : '';
         const msg = pair.status;
         if (msg !== status) { status = msg; await ui.text('SL_PAIR_STATUS', msg); }
@@ -58,6 +58,7 @@ function setupPairScreen(ctx, engine, deps) {
         const rb = ui.rhmi.getResourceBundle();
         try {
             fs.writeFileSync(next, pairPng(url, Canvas), { mode: 0o644 });
+            fs.chmodSync(next, 0o644);
             await rb.createResourceHandles([next]);
             if (!active || !pair.active || pair.url !== url) { await remove(rb, next); return; }
             await ui.comp('SL_PAIR_GFX').setValue(0, 'Graphic', next, 'ResourceId');
