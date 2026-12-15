@@ -630,7 +630,8 @@ mgu.run({
         ui.onClick('SL_SOURCE',ev=>{const v=SOURCES[ev.row];if(v)s.set('dataSource',v);});
         ui.onClick('SL_TT_CONFIG',()=>{
             if (!engine.pair.parked()) { engine.pair.status='Stop car first (speed must be available)'; render(); return; }
-            engine.pair.open(true); render();
+            if (engine.pair.open()) return ui.open('SL_PAIR');
+            render();
         });
         ui.onClick('SL_TT_TEXT_PAIR',()=>{engine.pair.open(true);render();});
         ui.onClick('SL_TT_CANCEL',()=>{engine.pair.close();render();});
@@ -692,7 +693,7 @@ mgu.run({
             timer = setTimeout(() => { timer = null; render(); }, 1000);
         });
         ui.onVisible((name, v) => { if (name === 'MAIN' && v) { Object.keys(done).forEach((k) => delete done[k]); render(); } else if (name === 'MAIN' && !v) { resetEntry(); engine.stopPreview(); if (engine.pair.code) engine.pair.close(); } });
-        setupPairScreen(ctx, engine);
+        require('./pair_screen').setupPairScreen(ctx, engine);
         qrScreen(ctx, engine);
         try { require('./audio_test_screen').setup(ctx,engine.cameraSound); }
         catch (e) { ctx.log.warn('Audio test setup: ' + String(e.message || e)); }
@@ -700,59 +701,6 @@ mgu.run({
 
     },
 });
-
-function setupPairScreen(ctx, engine) {
-    const { ui } = ctx;
-    const qr = require('./qr');
-    let cachedUrl = '', matrix = null;
-    const draw = () => {
-        const p = engine.pair;
-        const cv = new (require('./kit/canvas').Canvas)(1600, 520);
-        cv.clear('#10151b');
-        if (p.url !== cachedUrl) {
-            cachedUrl = p.url;
-            matrix = null;
-            if (cachedUrl) {
-                try { matrix = qr.encode(Buffer.from(cachedUrl, 'utf8'), { ecl: 'M' }); }
-                catch (e) { ctx.log.warn('pair screen: QR encoding failed'); }
-            }
-        }
-        if (matrix) {
-            const n = matrix.size + 8, k = Math.floor(440 / n), size = k * n;
-            const ox = 44, oy = Math.floor((520 - size) / 2);
-            cv.fillRect(ox, oy, size, size, '#ffffff');
-            for (let y = 0; y < matrix.size; y++) {
-                for (let x = 0; x < matrix.size; x++) {
-                    if (matrix.get(x, y)) cv.fillRect(ox + (x + 4) * k, oy + (y + 4) * k, k, k, '#000000');
-                }
-            }
-        }
-        const x = matrix ? 550 : 70;
-        const lines = matrix
-            ? ['Scan with your phone camera.', 'Select Custom API and paste the TomTom key.', 'Keep this screen open. Expires in 3 minutes.']
-            : [p.url ? 'QR unavailable. Try again.' : p.status, 'Alternatively enter the API key manually in the main menu.'];
-        cv.text('TomTom API key', x, 95, 48, '#ffffff', { font: 'bold', literal: true });
-        lines.forEach((line, i) => cv.text(line, x, 175 + i * 58, 31, '#d7e1ed', { literal: true }));
-        if (ui._invalidate) ui._invalidate();
-        return ui.image('SL_PAIR_GFX', cv);
-    };
-    const refresh = () => Promise.resolve().then(draw).catch(() => ctx.log.warn('pair screen: draw failed'));
-    let resend = null;
-    const stopResend = () => { if (resend) clearTimeout(resend); resend = null; };
-    const repeat = () => { if (!ui.isVisible('SL_PAIR')) return; refresh(); resend = setTimeout(repeat, 2000); };
-    ui.onVisible((name, visible) => {
-        if (name !== 'SL_PAIR') return;
-        if (visible) { stopResend(); repeat(); }
-        else {
-            stopResend();
-            cachedUrl = ''; matrix = null;
-            if (engine.pair.active) engine.pair.close();
-        }
-    });
-    ui.onClick('SL_PAIR_BACK', () => { engine.pair.close(); ui.close('SL_PAIR'); });
-    ui.onClick('SL_PAIR_RETRY', () => { engine.pair.open(); refresh(); });
-
-}
 
 /* ---------- the QR screen: the app's log as codes to photograph (qrlog.js), for a report without SSH ----------
  * Made when it opens (the log read, compressed and cut into codes; a report line written first: version, map,
