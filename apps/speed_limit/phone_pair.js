@@ -2,7 +2,7 @@
 const crypto = require('crypto');
 const { validKey } = require('./tomtom');
 
-const PAGE = 'https://hexlay.github.io/idrive7-custom-apps/copilot.html';
+const PAGE = 'https://seampl.github.io/idrive7-custom-apps/speed-limit.html';
 const PREFIX = 'bmw_copilot_';
 const TTL = 180000;
 
@@ -67,7 +67,7 @@ class PhonePair {
             this.session = session;
             this.active = true;
             this.url = PAGE + '?channel=' + session.channel + '#k=' + session.secret;
-            this.status = this.code ? 'Enter both code lines on phone (3 min)' : 'Scan QR, then Custom API';
+            this.status = this.code ? 'Enter both code lines on phone (3 min)' : 'Scan QR and enter your TomTom key';
             this.stream = new deps.RelayStream({ get: deps.tls && deps.tls.get, log: this.log });
             this.stream.start(session.channel, 'all', item => {
                 if (!this.active || this.session !== session) return;
