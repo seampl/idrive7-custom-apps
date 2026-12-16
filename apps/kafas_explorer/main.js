@@ -7,10 +7,7 @@ const { upload, copyUsb } = require('./export');
 const { screen } = require('./export_screen');
 const VEHICLE='de.bmw.infotainment.vehicle.Vehicle2', SPEED='statusCarSpeed2';
 const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleCondition';
-const DATA = {
-    'de.bmw.dass.GapVehicleAhead': ['GapVehicleDrivingAhead','DataFrontVehicle'],
-    'de.bmw.infotainment.displaydataserver.DisplayDataServer': ['functionalLibraryData']
-};
+const { DATA } = require('./capture_plan');
 const conditionNumber = v => typeof v === 'number' ? v : ({ PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3, WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8, FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 })[v];
 mgu.run({
     async start(ctx) {
@@ -23,7 +20,7 @@ mgu.run({
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
-            const rows={KFX_STATUS:rec.active?'Recording - keep this app open for first test':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
+            const rows={KFX_STATUS:rec.active?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
             const enabled={KFX_SCAN:parked()&&!rec.active&&!busy,KFX_START:parked()&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
@@ -37,7 +34,7 @@ mgu.run({
                 const sub=await signals.watch(iface,'1',handlers,log,iface===VEHICLE?{pollMs:2000}:undefined);
                 if(stopped||(!gate&&(gen!==generation||!rec.active))){await sub.shutdown();return;}
                 (gate?gates:subscriptions).push(sub);
-                if(!gate)rec.meta('subscription',{iface,available:!!sub.available,error:sub.error?'Unavailable':null});
+                if(!gate)rec.meta('subscription',{iface,available:!!sub.available,error:sub.error?String(sub.error).slice(0,200):null});
             }catch(e){if(!gate&&gen===generation)rec.meta('subscription',{iface,available:false,error:'Unavailable'});}
         };
         const start=()=>{

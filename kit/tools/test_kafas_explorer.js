@@ -1,8 +1,9 @@
 'use strict';
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),EventEmitter=require('events');
 const {scan}=require('../../apps/kafas_explorer/catalog');
-const {Recorder,MAX_MS}=require('../../apps/kafas_explorer/recorder');
+const {Recorder,MAX_MS,signature}=require('../../apps/kafas_explorer/recorder');
 const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/export');
+const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
 const spec=require('../../apps/kafas_explorer/app.json');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
@@ -15,7 +16,7 @@ async function run(){
     const rec=new Recorder(dir,{now:()=>now,cap:10000});
     assert(rec.start(cat,[{iface:'de.bmw.Test',fields:['status']}]));
     rec.event('de.bmw.Test','status',{sign:70});
-    now+=100;rec.event('de.bmw.Test','status',{sign:80});
+    now+=100;rec.event('de.bmw.Test','status',{sign:70,counter:1});
     now+=150;rec.event('de.bmw.Test','status',{sign:90});
     assert.strictEqual(rec.count,2);assert.strictEqual(rec.skipped,1);
     now+=MAX_MS;rec.tick();assert(!rec.active);
@@ -25,6 +26,11 @@ async function run(){
     assert.strictEqual(rows[1].value.sign,70);
     assert.strictEqual(rows[2].value.sign,90);
     assert.strictEqual(rows[3].reason,'time limit');
+    assert.deepStrictEqual(rows[3].fields['de.bmw.Test.status'],{received:3,written:2,skipped:1});
+    assert.strictEqual(signature('x','functionalLibraryData',{speed:10,xSpeedLimitAssist:{sliValue:50}}),signature('x','functionalLibraryData',{speed:11,xSpeedLimitAssist:{sliValue:50}}));
+    assert.notStrictEqual(signature('x','functionalLibraryData',{xSpeedLimitAssist:{sliValue:50}}),signature('x','functionalLibraryData',{xSpeedLimitAssist:{sliValue:70}}));
+    Object.keys(PLAN).forEach(i=>{assert.deepStrictEqual(DATA[i],Object.keys(PLAN[i]));Object.keys(PLAN[i]).forEach(f=>assert.strictEqual(spec.signals[i][f],PLAN[i][f]));});
+    assert(DATA['de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl'].includes('displaySpeedLimitAndNoPassingRestriction'));
     assert(rec.start(cat,[]));rec.event('x','y',{long:'x'.repeat(10000)});assert(!rec.active);assert(fs.readFileSync(rec.previous).equals(original));
     const bytes=Buffer.from('test-private-recording'),key=crypto.randomBytes(32),iv=crypto.randomBytes(12),cipher=seal(bytes,key,iv);
     function unseal(buf,k){assert.strictEqual(buf.slice(0,4).toString(),'KFX1');const d=crypto.createDecipheriv('aes-256-gcm',k,buf.slice(4,16));d.setAuthTag(buf.slice(16,32));return Buffer.concat([d.update(buf.slice(32)),d.final()]);}
