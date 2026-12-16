@@ -1,0 +1,43 @@
+'use strict';
+const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),EventEmitter=require('events');
+const {scan}=require('../../apps/kafas_explorer/catalog');
+const {Recorder,MAX_MS}=require('../../apps/kafas_explorer/recorder');
+const {seal,attachmentId,upload}=require('../../apps/kafas_explorer/export');
+const spec=require('../../apps/kafas_explorer/app.json');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
+const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
+async function run(){
+    const sample={interfaces:{'de.bmw.Test':{fields:{status:{dataRef:'outer',getter:{id:1},notifier:{}},unrelated:{dataRef:'plain',getter:{id:2}}}},'de.bmw.dass.GapVehicleAhead':{fields:{data:{dataRef:'plain',notifier:{}}}},'other.Service':{fields:{speedLimit:{notifier:{}}}}},datatypes:{outer:{type:'struct',members:[{name:'item',dataRef:'nested'}]},nested:{type:'struct',members:[{name:'trafficSignSpeedLimit',dataRef:'plain'}]},plain:{type:'uint'}}};
+    const file=path.join(dir,'catalog.json');fs.writeFileSync(file,JSON.stringify(sample));
+    const cat=scan(file);assert.strictEqual(cat.inventory.length,3);assert.strictEqual(cat.matches.length,2);
+    assert(cat.matches.some(m=>m.members.includes('item.trafficSignSpeedLimit')));
+    let now=100000;
+    const rec=new Recorder(dir,{now:()=>now,cap:10000});
+    assert(rec.start(cat,[{iface:'de.bmw.Test',fields:['status']}]));
+    rec.event('de.bmw.Test','status',{sign:70});
+    now+=100;rec.event('de.bmw.Test','status',{sign:80});
+    now+=150;rec.event('de.bmw.Test','status',{sign:90});
+    assert.strictEqual(rec.count,2);assert.strictEqual(rec.skipped,1);
+    now+=MAX_MS;rec.tick();assert(!rec.active);
+    const original=fs.readFileSync(rec.file);
+    const rows=original.toString('utf8').trim().split('\n').map(JSON.parse);
+    assert.strictEqual(rows[0].catalog.matches.length,2);
+    assert.strictEqual(rows[1].value.sign,70);
+    assert.strictEqual(rows[2].value.sign,90);
+    assert.strictEqual(rows[3].reason,'time limit');
+    assert(rec.start(cat,[]));rec.event('x','y',{long:'x'.repeat(10000)});assert(!rec.active);assert(fs.readFileSync(rec.previous).equals(original));
+    const bytes=Buffer.from('test-private-recording'),key=crypto.randomBytes(32),iv=crypto.randomBytes(12),cipher=seal(bytes,key,iv);
+    function unseal(buf,k){assert.strictEqual(buf.slice(0,4).toString(),'KFX1');const d=crypto.createDecipheriv('aes-256-gcm',k,buf.slice(4,16));d.setAuthTag(buf.slice(16,32));return Buffer.concat([d.update(buf.slice(32)),d.final()]);}
+    assert(unseal(cipher,key).equals(bytes));
+    const altered=Buffer.from(cipher);altered[altered.length-1]^=1;assert.throws(()=>unseal(altered,key));
+    assert.strictEqual(attachmentId('https://ntfy.sh/file/Abc_123.bin'),'Abc_123.bin');assert.throws(()=>attachmentId('https://evil.example/file/a.bin'));
+    let sent;
+    const transport={request(options,cb){assert.strictEqual(options.hostname,'ntfy.sh');assert.strictEqual(options.method,'PUT');assert(options.path.indexOf('/bmw_kfx_')===0);const req=new EventEmitter();req.destroy=()=>{};req.end=body=>{sent=body;const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data',Buffer.from(JSON.stringify({attachment:{url:'https://ntfy.sh/file/Abc_123.bin'}})));res.emit('end');};return req;}};
+    const url=await upload(rec.previous,transport);assert(url.indexOf('https://seampl.github.io/idrive7-custom-apps/kafas.html#id=Abc_123.bin&k=')===0);
+    const exportKey=Buffer.from(url.split('&k=')[1],'hex');
+    assert(unseal(sent,exportKey).equals(original));assert(sent.indexOf(Buffer.from('trafficSignSpeedLimit'))===-1);
+    Object.keys(spec.signals).forEach(i=>Object.keys(spec.signals[i]).forEach(f=>{if(f[0]!=='_')assert(/^[rs]+$/.test(spec.signals[i][f]));}));
+    assert.strictEqual(spec.autostart,false);
+    console.log('PASS KAFAS nested signal inventory, bounded JSONL, private encryption and upload response');
+}
+run().then(()=>{clean();fs.rmdirSync(dir);},e=>{clean();fs.rmdirSync(dir);console.error(e);process.exitCode=1;});
