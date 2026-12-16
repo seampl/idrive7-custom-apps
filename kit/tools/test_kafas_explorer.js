@@ -38,6 +38,9 @@ async function run(){
     assert(unseal(sent,exportKey).equals(original));assert(sent.indexOf(Buffer.from('trafficSignSpeedLimit'))===-1);
     Object.keys(spec.signals).forEach(i=>Object.keys(spec.signals[i]).forEach(f=>{if(f[0]!=='_')assert(/^[rs]+$/.test(spec.signals[i][f]));}));
     assert.strictEqual(spec.autostart,false);
+    assert(/^[A-Z0-9]{4}$/.test(spec.loggingId), 'Invalid BMW loggingId');
+    assert.strictEqual(spec.loggingId,'OAKF');
+    assert.strictEqual(rows[0].appVersion,spec.version);
     console.log('PASS KAFAS nested signal inventory, bounded JSONL, private encryption and upload response');
 }
 run().then(()=>{clean();fs.rmdirSync(dir);},e=>{clean();fs.rmdirSync(dir);console.error(e);process.exitCode=1;});

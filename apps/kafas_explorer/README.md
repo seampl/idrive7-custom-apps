@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.0
+# KAFAS Explorer 0.1.1
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
