@@ -1,0 +1,114 @@
+{
+  "id": "kafas_explorer",
+  "title": "KAFAS Explorer",
+  "description": "Read-only research: BMW SOME/IP catalog and selected raw driver-assistance events. Manual recording and encrypted export.",
+  "version": "0.1.0",
+  "vendor": "BMW Apps PL",
+  "loggingId": "KFX",
+  "iconGlyph": "scan",
+  "autostart": false,
+  "credits": false,
+  "mguHmi": [
+    "ID7"
+  ],
+  "maxDiskUsage": 16777216,
+  "mguInternet": true,
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "VehicleCondition": "s"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.dass.GapVehicleAhead": {
+      "_optional": "front vehicle data",
+      "GapVehicleDrivingAhead": "s",
+      "DataFrontVehicle": "s"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "_optional": "display data",
+      "functionalLibraryData": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "KAFAS Explorer",
+      "items": [
+        [
+          "text",
+          "KFX_STATUS",
+          "Ready"
+        ],
+        [
+          "text",
+          "KFX_COUNT",
+          "Samples: 0"
+        ],
+        [
+          "text",
+          "KFX_CANDIDATES",
+          "Catalog: not scanned"
+        ],
+        [
+          "button",
+          "KFX_SCAN",
+          "Scan signal catalog"
+        ],
+        [
+          "button",
+          "KFX_START",
+          "Start new recording (parked)"
+        ],
+        [
+          "button",
+          "KFX_STOP",
+          "Stop recording"
+        ],
+        [
+          "button",
+          "KFX_EXPORT",
+          "Export encrypted via ntfy (parked)"
+        ],
+        [
+          "button",
+          "KFX_USB",
+          "Copy last log to USB (parked)"
+        ],
+        [
+          "text",
+          "KFX_HELP",
+          "Read only. No ECU coding or control."
+        ]
+      ]
+    },
+    {
+      "name": "KFX_QR",
+      "kind": "menu",
+      "title": "Download recording",
+      "items": [
+        [
+          "text",
+          "KFX_QR_STATUS",
+          "Scan with your phone"
+        ],
+        [
+          "graphic",
+          "KFX_QR_GFX"
+        ],
+        [
+          "text",
+          "KFX_QR_HELP",
+          "Encrypted file. QR is private."
+        ],
+        [
+          "button",
+          "KFX_BACK",
+          "Back"
+        ]
+      ]
+    }
+  ],
+  "settings": []
+}
