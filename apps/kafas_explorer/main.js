@@ -87,7 +87,7 @@ mgu.run({
                 if(!parked())throw Error('Car not stationary');
                 status='Encrypted export ready';
                 await qr.show(url);
-            }catch(e){const why=String(e&&e.message||'Unknown error').replace(/https?:\\/\\/[^ ]+/g,'[url]').slice(0,100);status='Export: '+why;log.warn('KAFAS export: '+why);}
+            }catch(e){const why=String(e&&e.message||'Unknown error').replace(/https?:[^ ]+/g,'[url]').slice(0,100);status='Export: '+why;log.warn('KAFAS export: '+why);}
             finally{cancelUpload=null;busy=false;render();}
         });
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
