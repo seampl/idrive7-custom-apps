@@ -16,19 +16,19 @@ mgu.run({
     async start(ctx) {
         const { ui, log, app, signals } = ctx;
         const rec = new Recorder(ctx.dataDir);
-        let catalog=null, speed=null, speedAt=0, condition=null, status='Ready', mainVisible=false, busy=false, cancelUpload=null;
-        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null;
+        let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
+        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false;
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
         const qr=screen(ctx,parked);
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
-            const rows={KFX_STATUS:rec.active?'Recording - leave open or return to navigation':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
+            const rows={KFX_STATUS:rec.active?'Recording - keep this app open for first test':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
             const enabled={KFX_SCAN:parked()&&!rec.active&&!busy,KFX_START:parked()&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
-        const release=()=>{generation++;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
+        const release=()=>{capturing=false;generation++;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
         const end=reason=>{if(rec.active)rec.stop(reason);release();status='Stopped: '+reason;render();};
         const readCatalog=()=>{try{catalog=scan();status='Catalog scanned';return true;}catch(e){status='Catalog unavailable';return false;}};
         const guard=()=>{if(!parked()){status='Stop the car first (live speed required)';render();return false;}return true;};
@@ -48,6 +48,7 @@ mgu.run({
                 rec.start(catalog,requested);
                 if(lastSpeed!==null)rec.event(VEHICLE,SPEED,lastSpeed,true);
                 if(lastState!==null)rec.event(CONDITION,STATE,lastState,true);
+                capturing=true;
                 const gen=++generation;
                 Object.keys(DATA).forEach(iface=>{
                     const handlers={};
@@ -65,7 +66,6 @@ mgu.run({
             speedAt=Date.now();
             rec.event(VEHICLE,SPEED,v);
             if(!parked()){if(cancelUpload)cancelUpload();qr.moving();}
-            render();
         };
         const conditionHandler=v=>{
             lastState=v; condition=conditionNumber(v&&v.statusConditionVehicle);
@@ -92,7 +92,7 @@ mgu.run({
         });
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
         const timer=setInterval(()=>{
-            const was=rec.active;rec.tick();if(was&&!rec.active){release();status='Stopped: '+rec.reason;}
+            rec.tick();if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
             if(!parked()){if(cancelUpload)cancelUpload();qr.moving();}
             render();
         },1000);
