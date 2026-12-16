@@ -25,7 +25,7 @@ class Recorder {
     }
     start(catalog, requested) {
         if (this.active) return false;
-        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.1', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, rateLimitMs: PERIOD, durationLimitMs: MAX_MS };
+        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.2', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, rateLimitMs: PERIOD, durationLimitMs: MAX_MS };
         const line = JSON.stringify(head) + '\n';
         if (Buffer.byteLength(line) > this.cap - 4096) throw Error('Catalog too large for export');
         if (fs.existsSync(this.file)) fs.renameSync(this.file, this.previous);

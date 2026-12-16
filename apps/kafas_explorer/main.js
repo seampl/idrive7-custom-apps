@@ -34,7 +34,7 @@ mgu.run({
         const guard=()=>{if(!parked()){status='Stop the car first (live speed required)';render();return false;}return true;};
         const watch=async (iface,handlers,gen,gate)=>{
             try {
-                const sub=await signals.watch(iface,'1',handlers,log);
+                const sub=await signals.watch(iface,'1',handlers,log,iface===VEHICLE?{pollMs:2000}:undefined);
                 if(stopped||(!gate&&(gen!==generation||!rec.active))){await sub.shutdown();return;}
                 (gate?gates:subscriptions).push(sub);
                 if(!gate)rec.meta('subscription',{iface,available:!!sub.available,error:sub.error?'Unavailable':null});
@@ -83,11 +83,11 @@ mgu.run({
             if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;
             busy=true;status='Encrypting and uploading selected recording';render();
             try{
-                const url=await upload(rec.file,require('./kit/tls_dates'),cancel=>{cancelUpload=cancel;});
+                const url=await upload(rec.file,require('./kit/tls_dates'),cancel=>{cancelUpload=cancel;},p=>{status='Uploading '+p.part+'/'+p.total+' ('+Math.ceil(p.bytes/1024)+' KiB)';render();});
                 if(!parked())throw Error('Car not stationary');
                 status='Encrypted export ready';
                 await qr.show(url);
-            }catch(e){status='Export failed - log retained; retry or USB';}
+            }catch(e){const why=String(e&&e.message||'Unknown error').replace(/https?:\\/\\/[^ ]+/g,'[url]').slice(0,100);status='Export: '+why;log.warn('KAFAS export: '+why);}
             finally{cancelUpload=null;busy=false;render();}
         });
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});

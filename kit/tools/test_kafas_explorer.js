@@ -2,7 +2,7 @@
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),EventEmitter=require('events');
 const {scan}=require('../../apps/kafas_explorer/catalog');
 const {Recorder,MAX_MS}=require('../../apps/kafas_explorer/recorder');
-const {seal,attachmentId,upload}=require('../../apps/kafas_explorer/export');
+const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/export');
 const spec=require('../../apps/kafas_explorer/app.json');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
@@ -35,7 +35,14 @@ async function run(){
     const transport={request(options,cb){assert.strictEqual(options.hostname,'ntfy.sh');assert.strictEqual(options.method,'PUT');assert(options.path.indexOf('/bmw_kfx_')===0);const req=new EventEmitter();req.destroy=()=>{};req.end=body=>{sent=body;const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data',Buffer.from(JSON.stringify({attachment:{url:'https://ntfy.sh/file/Abc_123.bin'}})));res.emit('end');};return req;}};
     const url=await upload(rec.previous,transport);assert(url.indexOf('https://seampl.github.io/idrive7-custom-apps/kafas.html#id=Abc_123.bin&k=')===0);
     const exportKey=Buffer.from(url.split('&k=')[1],'hex');
-    assert(unseal(sent,exportKey).equals(original));assert(sent.indexOf(Buffer.from('trafficSignSpeedLimit'))===-1);
+    assert(require('zlib').gunzipSync(unseal(sent,exportKey)).equals(original));assert(sent.indexOf(Buffer.from('trafficSignSpeedLimit'))===-1);
+    const large=crypto.randomBytes(4000000);fs.writeFileSync(file,large);
+    const parts=[],progress=[];
+    const multipart={request(options,cb){const req=new EventEmitter();req.destroy=()=>{};req.end=body=>{assert(body.length<=PART_LIMIT);parts.push(body);const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data',Buffer.from(JSON.stringify({attachment:{url:'https://ntfy.sh/file/Part'+parts.length+'.bin'}})));res.emit('end');};return req;}};
+    const multi=await upload(file,multipart,null,p=>progress.push(p));assert.strictEqual(parts.length,3);assert.strictEqual(progress.length,3);
+    assert(multi.indexOf('Part1.bin%2CPart2.bin%2CPart3.bin')>=0);
+    assert(unseal(Buffer.concat(parts),Buffer.from(multi.split('&k=')[1],'hex')).equals(large));
+    assert(fs.readFileSync(file).equals(large));
     Object.keys(spec.signals).forEach(i=>Object.keys(spec.signals[i]).forEach(f=>{if(f[0]!=='_')assert(/^[rs]+$/.test(spec.signals[i][f]));}));
     assert.strictEqual(spec.autostart,false);
     assert(/^[A-Z0-9]{4}$/.test(spec.loggingId), 'Invalid BMW loggingId');

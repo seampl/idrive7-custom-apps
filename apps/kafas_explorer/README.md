@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.1
+# KAFAS Explorer 0.1.2
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -11,3 +11,5 @@ Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Ni
 JSONL: rekord session (UTC, ID sesji, manifest i katalog), signal (UTC, ms od startu, interfejs, pole, wartość bez interpretacji), subscription i end. Limit: 30 minut lub 4 MiB na sesję, minimalny odstęp próbek danego sygnału 200 ms. Zatrzymanie na końcu gotowości do jazdy albo zamknięciu aplikacji. Najnowsza i poprzednia sesja zachowane na MGU. Nie zbiera dedykowanych danych GPS ani VIN; surowe sygnały mogą zawierać dodatkowe informacje, więc przejrzyj raport przed udostępnieniem.
 
 Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku na postoju: AES-256-GCM, losowy klucz i IV, zaszyfrowany plik przesyłany HTTPS na ntfy.sh (zewnętrzny relay; plik tymczasowy, zwykle 3 h). Klucz tylko w fragmencie URL QR, bez przesyłania go do serwera. Statyczna strona GitHub Pages odszyfrowuje lokalnie w Safari. Bez automatycznego wysyłania logów. Test rzeczywistego pobrania z relay i renderowania na MGU pozostaje do wykonania.
+
+0.1.2: eksport kompresuje log przed szyfrowaniem i dzieli zaszyfrowany plik na części maksymalnie 1 800 000 bajtów. Współpracuje z zapisanymi logami 0.1.0/0.1.1. Pobranie rekonstruuje komplet części i sprawdza uwierzytelnienie AES-GCM. W razie braku DecompressionStream pobierany jest JSONL.GZ. Odczyt prędkości co 2 s zapobiega fałszywemu anulowaniu eksportu na postoju. Komunikat błędu zawiera przyczynę.

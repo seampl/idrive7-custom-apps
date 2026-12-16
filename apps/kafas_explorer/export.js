@@ -2,6 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
+const PART_LIMIT = 1800000;
 const MAX = 4 * 1024 * 1024;
 const PAGE = 'https://seampl.github.io/idrive7-custom-apps/kafas.html';
 function seal(data, key, iv) {
@@ -14,12 +16,7 @@ function attachmentId(url) {
     if (!m) throw Error('Invalid attachment URL');
     return m[1];
 }
-function upload(file, transport, onRequest) {
-    const st = fs.statSync(file);
-    if (!st.isFile() || st.size < 1 || st.size > MAX) return Promise.reject(Error('Invalid log size'));
-    const key = crypto.randomBytes(32), iv = crypto.randomBytes(12);
-    const body = seal(fs.readFileSync(file), key, iv);
-    const topic = 'bmw_kfx_' + crypto.randomBytes(20).toString('hex');
+function sendPart(body, topic, name, transport, onRequest) {
     return new Promise((resolve, reject) => {
         let req, timer, done = false;
         const finish = (err, value) => {
@@ -28,7 +25,7 @@ function upload(file, transport, onRequest) {
         };
         try {
             req = transport.request({ hostname: 'ntfy.sh', port: 443, path: '/' + topic, method: 'PUT',
-                timeout: 30000, headers: {'Content-Type':'application/octet-stream','Content-Length':body.length,'X-Filename':'recording.bin','X-Message':'Encrypted KAFAS recording'} }, res => {
+                timeout: 30000, headers: {'Content-Type':'application/octet-stream','Content-Length':body.length,'X-Filename':name,'X-Message':'Encrypted KAFAS recording'} }, res => {
                 let chunks = [], size = 0;
                 res.on('error', () => finish(Error('Relay response failed')));
                 res.on('data', b => { size += b.length; if (size > 65536) { finish(Error('Relay response too large')); req.destroy(); } else chunks.push(b); });
@@ -36,18 +33,35 @@ function upload(file, transport, onRequest) {
                     try {
                         if (res.statusCode < 200 || res.statusCode >= 300) throw Error('Relay HTTP ' + res.statusCode);
                         const response = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-                        const id = attachmentId(response.attachment && response.attachment.url);
-                        finish(null, PAGE + '#id=' + encodeURIComponent(id) + '&k=' + key.toString('hex'));
+                        finish(null, attachmentId(response.attachment && response.attachment.url));
                     } catch (e) { finish(e); }
                 });
             });
-            req.on('error', () => finish(Error('Relay connection failed')));
+            req.on('error', e => finish(Error('Relay connection: ' + (e && /^[A-Z0-9_]+$/.test(e.code || '') ? e.code : 'failed'))));
             req.on('timeout', () => { finish(Error('Relay timeout')); req.destroy(); });
             timer = setTimeout(() => { finish(Error('Relay timeout')); req.destroy(); }, 60000);
             if (onRequest) onRequest(() => { finish(Error('Export cancelled')); req.destroy(); });
             req.end(body);
         } catch (e) { finish(e); }
     });
+}
+async function upload(file, transport, onRequest, onProgress) {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size < 1 || st.size > MAX) throw Error('Invalid log size: ' + st.size);
+    const key = crypto.randomBytes(32), iv = crypto.randomBytes(12);
+    const raw = fs.readFileSync(file);
+    const zipped = zlib.gzipSync(raw, {level:6});
+    const body = seal(zipped.length < raw.length ? zipped : raw, key, iv);
+    const topic = 'bmw_kfx_' + crypto.randomBytes(20).toString('hex');
+    const ids = [], total = Math.ceil(body.length/PART_LIMIT);
+    for (let i=0; i<total; i++) {
+        if (onProgress) onProgress({part:i+1,total,bytes:body.length,original:raw.length});
+        const part = body.slice(i*PART_LIMIT,(i+1)*PART_LIMIT);
+        const id = await sendPart(part,topic,'recording-'+(i+1)+'.bin',transport,onRequest);
+        if (ids.indexOf(id)>=0) throw Error('Duplicate attachment ID');
+        ids.push(id);
+    }
+    return PAGE + '#id=' + encodeURIComponent(ids.join(',')) + '&k=' + key.toString('hex');
 }
 function copyUsb(file) {
     if (!fs.statSync(file).isFile()) throw Error('No log');
@@ -72,4 +86,4 @@ function copyUsb(file) {
     }
     return false;
 }
-module.exports = { seal, attachmentId, upload, copyUsb };
+module.exports = { seal, attachmentId, upload, copyUsb, PART_LIMIT };

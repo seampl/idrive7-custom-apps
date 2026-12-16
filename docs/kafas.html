@@ -1,28 +1,33 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://ntfy.sh; base-uri 'none'; form-action 'none'"><title>KAFAS Explorer – eksport</title><style>
 :root{color-scheme:dark;font:16px system-ui;background:#111720;color:#eaf1f7}body{max-width:480px;margin:32px auto;padding:0 20px}button,a,input{font:inherit}button,a.download{display:block;width:100%;box-sizing:border-box;padding:14px;border:1px solid #536274;border-radius:8px;color:#fff;background:#275c91;text-align:center;margin:14px 0;text-decoration:none}button:disabled{opacity:.55}p{line-height:1.5}small{color:#acb5c1}input{max-width:100%}
-</style></head><body><h1>KAFAS Explorer</h1><p id="status" role="status">Otwórz tę stronę z kodu QR w samochodzie.</p><button id="fetch" disabled>Pobierz i odszyfruj log</button><a id="download" class="download" hidden>Pobierz plik JSONL</a><section id="fallback" hidden><p>Jeżeli pobranie z przeglądarki jest zablokowane, pobierz zaszyfrowany plik i wybierz go poniżej.</p><a id="raw" target="_blank" rel="noopener noreferrer">Pobierz zaszyfrowany plik</a><p><input id="local" type="file" accept=".bin,application/octet-stream"></p></section><small>Log odszyfrowywany jest na telefonie. Nie jest wysyłany do GitHuba. Zaszyfrowany plik znajduje się tymczasowo na ntfy.sh. Kod QR zawiera klucz – nie udostępniaj zdjęcia QR.</small><script>
+</style></head><body><h1>KAFAS Explorer</h1><p id="status" role="status">Otwórz tę stronę z kodu QR w samochodzie.</p><button id="fetch" disabled>Pobierz i odszyfruj log</button><a id="download" class="download" hidden>Pobierz plik JSONL</a><section id="fallback" hidden><p>Jeżeli pobranie z przeglądarki jest zablokowane, pobierz zaszyfrowany plik i wybierz go poniżej.</p><a id="raw" target="_blank" rel="noopener noreferrer">Pobierz zaszyfrowany plik</a><p><input id="local" type="file" accept=".bin,application/octet-stream" multiple></p></section><small>Log odszyfrowywany jest na telefonie. Nie jest wysyłany do GitHuba. Zaszyfrowany plik znajduje się tymczasowo na ntfy.sh. Kod QR zawiera klucz – nie udostępniaj zdjęcia QR.</small><script>
 'use strict';
 const $=id=>document.getElementById(id);
 const params=new URLSearchParams(location.hash.slice(1));
-const id=params.get('id')||'', hex=params.get('k')||'';
+const id=params.get('id')||'', hex=params.get('k')||'', ids=id.split(',');
 let link=null, objectUrl=null;
 history.replaceState(null,'',location.pathname);
 $('download').style.display='none';
-const valid=/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/.test(id)&&/^[a-f0-9]{64}$/.test(hex);
-if(valid){link='https://ntfy.sh/file/'+encodeURIComponent(id);$('fetch').disabled=false;$('raw').href=link;$('status').textContent='Log jest gotowy. Pobierz i odszyfruj na telefonie.';}
+const valid=ids.length<=3&&ids.every(v=>/^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)?$/.test(v))&&new Set(ids).size===ids.length&&/^[a-f0-9]{64}$/.test(hex);
+if(valid){link='https://ntfy.sh/file/'+encodeURIComponent(ids[0]);$('fetch').disabled=false;$('raw').href=link;$('status').textContent='Log jest gotowy. Pobierz i odszyfruj na telefonie.';}
 async function decode(buffer){
     if(!valid||buffer.byteLength<32||buffer.byteLength>4*1024*1024+32)throw Error('Nieprawidłowy rozmiar pliku.');
     const b=new Uint8Array(buffer);
     if(String.fromCharCode(...b.slice(0,4))!=='KFX1')throw Error('Nieprawidłowy format pliku.');
     const key=await crypto.subtle.importKey('raw',Uint8Array.from(hex.match(/../g),v=>parseInt(v,16)),{name:'AES-GCM'},false,['decrypt']);
     const wire=new Uint8Array(b.length-16);wire.set(b.slice(32));wire.set(b.slice(16,32),b.length-32);
-    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(4,16),tagLength:128},key,wire);
+    let plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b.slice(4,16),tagLength:128},key,wire);
+    const p=new Uint8Array(plain);let compressed=p[0]===31&&p[1]===139;
+    if(compressed&&typeof DecompressionStream==='function'){try{plain=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();compressed=false;}catch(e){}}
+    if(plain.byteLength>4*1024*1024)throw Error('Nieprawidłowy rozmiar logu.');
     if(objectUrl)URL.revokeObjectURL(objectUrl);
-    objectUrl=URL.createObjectURL(new Blob([plain],{type:'application/x-ndjson'}));
-    $('download').href=objectUrl;$('download').download='kafas-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jsonl';$('download').hidden=false;$('download').style.display='block';
-    $('status').textContent='Odszyfrowano poprawnie. Zapisz plik w aplikacji Pliki.';
+    objectUrl=URL.createObjectURL(new Blob([plain],{type:compressed?'application/gzip':'application/x-ndjson'}));
+    $('download').href=objectUrl;$('download').download='kafas-'+new Date().toISOString().replace(/[:.]/g,'-')+ (compressed?'.jsonl.gz':'.jsonl');$('download').hidden=false;$('download').style.display='block';
+    $('status').textContent='Odszyfrowano poprawnie. Zapisz plik '+(compressed?'JSONL.GZ':'JSONL')+' w aplikacji Pliki.';
 }
-$('fetch').onclick=async()=>{if(!link)return;$('fetch').disabled=true;try{const r=await fetch(link,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);await decode(await r.arrayBuffer());}catch(e){$('status').textContent='Nie udało się pobrać lub odszyfrować pliku. Spróbuj ponownie albo użyj opcji awaryjnej.';$('fallback').hidden=false;}finally{$('fetch').disabled=false;}};
-$('local').onchange=async()=>{try{const f=$('local').files[0];if(f)await decode(await f.arrayBuffer());}catch(e){$('status').textContent='Nieprawidłowy plik lub klucz.';}};
+function join(parts){const length=parts.reduce((n,p)=>n+p.length,0);if(length>4*1024*1024+32)throw Error('Za duży plik');const out=new Uint8Array(length);let off=0;for(const p of parts){out.set(p,off);off+=p.length;}return out.buffer;}
+if(valid&&ids.length>1){const raw=$('raw');raw.textContent='Pobierz część 1';for(let i=1;i<ids.length;i++){const a=document.createElement('a');a.href='https://ntfy.sh/file/'+encodeURIComponent(ids[i]);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Pobierz część '+(i+1);raw.parentNode.insertBefore(a,raw.nextSibling);}}
+$('fetch').onclick=async()=>{if(!link)return;$('fetch').disabled=true;try{const parts=[];for(const part of ids){const r=await fetch('https://ntfy.sh/file/'+encodeURIComponent(part),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)throw Error('HTTP '+r.status);parts.push(new Uint8Array(await r.arrayBuffer()));}await decode(join(parts));}catch(e){$('status').textContent='Nie udało się pobrać lub odszyfrować pliku. Spróbuj ponownie albo użyj opcji awaryjnej.';$('fallback').hidden=false;}finally{$('fetch').disabled=false;}};
+$('local').onchange=async()=>{try{const files=Array.from($('local').files).sort((a,b)=>a.name.localeCompare(b.name));if(files.length!==ids.length)throw Error('Wybierz wszystkie części');const parts=[];for(const f of files)parts.push(new Uint8Array(await f.arrayBuffer()));await decode(join(parts));}catch(e){$('status').textContent='Nieprawidłowy plik lub klucz.';}};
 </script></body></html>
