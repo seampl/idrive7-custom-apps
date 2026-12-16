@@ -1,0 +1,53 @@
+name: KAFAS Explorer package
+on:
+  push:
+    branches: ['experiment/kafas-explorer']
+    paths: ['apps/kafas_explorer/**', 'docs/kafas.html', 'kit/tools/test_kafas_browser.js', '.github/workflows/kafas-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node kit/tools/test_kafas_explorer.js
+      - run: node kit/tools/test_kafas_browser.js
+      - name: Build KAFAS Explorer without proprietary SDK
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('kit/tools/build.py')
+          s=p.read_text()
+          for line in [
+              "    os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))",
+              "    shutil.copy(os.path.join(SDK, 'index.js'), os.path.join(src, 'node_modules', 'oap-sdk', 'index.js'))",
+              "    shutil.copy(os.path.join(SDK, 'package.json'), os.path.join(src, 'node_modules', 'oap-sdk', 'package.json'))",
+          ]:
+              assert s.count(line+'\n') == 1, line
+              s=s.replace(line+'\n','')
+          p.write_text(s)
+          PY
+          python3 kit/tools/build.py --language en kafas_explorer
+          python3 - <<'PY'
+          import json,tarfile
+          with tarfile.open('dist/kafas_explorer@0.1.0.tgz') as t:
+              entries={m.name.removeprefix('./'):m for m in t.getmembers()}
+              for name in ['package/package.json','package/manifest.json','package/javascript/app.js','package/javascript/catalog.js','package/javascript/recorder.js','package/javascript/export.js','package/javascript/export_screen.js','package/javascript/qr.js','package/rhmiData/variantGroups/Common/images/kafas_explorer_icon.png']:
+                  assert name in entries,name
+              assert not any('oap-sdk' in n.split('/') for n in entries)
+              p=json.load(t.extractfile(entries['package/package.json']))
+              assert p['name']=='kafas_explorer' and p['version']=='0.1.0'
+              assert p.get('mguInternet') is True
+              spec=json.load(open('apps/kafas_explorer/app.json'))
+              for fields in spec['signals'].values():
+                  for k,v in fields.items():
+                      if not k.startswith('_'): assert set(v) <= set('rs'),(k,v)
+              print('PASS package identity, native QR assets and read-only research manifest')
+          PY
