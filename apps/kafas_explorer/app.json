@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "vendor": "BMW Apps PL",
   "loggingId": "KFX",
-  "iconGlyph": "scan",
+  "iconGlyph": "KF",
   "autostart": false,
   "credits": false,
   "mguHmi": [
