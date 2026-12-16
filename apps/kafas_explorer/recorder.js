@@ -6,7 +6,6 @@ const crypto = require('crypto');
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_MS = 30 * 60 * 1000;
 const MAX_ROW = 65536;
-const PERIOD = 200;
 const HEARTBEAT = 10000;
 const FAST_PERIOD = 1000;
 const TRANSPORT = /^(crc|alive(?:counter)?|counter|dataid|length)/i;
@@ -43,7 +42,7 @@ class Recorder {
     }
     start(catalog, requested) {
         if (this.active) return false;
-        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.3', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, rateLimitMs: PERIOD, fastPeriodMs: FAST_PERIOD, heartbeatMs: HEARTBEAT, durationLimitMs: MAX_MS };
+        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.3', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, captureMode: 'change-or-heartbeat', fastPeriodMs: FAST_PERIOD, heartbeatMs: HEARTBEAT, durationLimitMs: MAX_MS };
         const line = JSON.stringify(head) + '\n';
         if (Buffer.byteLength(line) > this.cap - 4096) throw Error('Catalog too large for export');
         if (fs.existsSync(this.file)) fs.renameSync(this.file, this.previous);
