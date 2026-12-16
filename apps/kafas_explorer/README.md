@@ -1,0 +1,13 @@
+# KAFAS Explorer 0.1.0
+
+Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
+
+1. Na postoju otwórz aplikację i wybierz **Scan signal catalog**.
+2. Wybierz **Start new recording**. Zapisuje katalog BMW SOME/IP (wszystkie nazwy pól i dopasowania), surowe wartości z GapVehicleAhead, DisplayDataServer, prędkość i stan auta. W tej wersji nie znamy jeszcze właściwych sygnałów znaków. Nie wszystkie usługi są dostępne w każdym samochodzie.
+3. Przy pierwszym przejeździe pozostaw aplikację otwartą. Nie dotykaj iDrive podczas jazdy. Zapamiętaj trasę i znaki, albo poproś pasażera o zanotowanie czasu/znaku.
+4. Na postoju wybierz **Stop recording**, potem **Export encrypted via ntfy**. Zeskanuj QR i pobierz plik JSONL na telefonie. W razie problemu wybierz **Copy last log to USB**. Jeżeli przeglądarka nie pozwala pobrać zaszyfrowanego pliku bezpośrednio, strona udostępnia awaryjny wariant ręcznego pobrania i odszyfrowania.
+5. Przekaż plik do analizy prywatnie, nie publikuj zdjęcia QR: zawiera klucz odszyfrowania.
+
+JSONL: rekord session (UTC, ID sesji, manifest i katalog), signal (UTC, ms od startu, interfejs, pole, wartość bez interpretacji), subscription i end. Limit: 30 minut lub 4 MiB na sesję, minimalny odstęp próbek danego sygnału 200 ms. Zatrzymanie na końcu gotowości do jazdy albo zamknięciu aplikacji. Najnowsza i poprzednia sesja zachowane na MGU. Nie zbiera dedykowanych danych GPS ani VIN; surowe sygnały mogą zawierać dodatkowe informacje, więc przejrzyj raport przed udostępnieniem.
+
+Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku na postoju: AES-256-GCM, losowy klucz i IV, zaszyfrowany plik przesyłany HTTPS na ntfy.sh (zewnętrzny relay; plik tymczasowy, zwykle 3 h). Klucz tylko w fragmencie URL QR, bez przesyłania go do serwera. Statyczna strona GitHub Pages odszyfrowuje lokalnie w Safari. Bez automatycznego wysyłania logów. Test rzeczywistego pobrania z relay i renderowania na MGU pozostaje do wykonania.
