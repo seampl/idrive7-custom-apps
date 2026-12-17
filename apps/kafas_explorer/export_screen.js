@@ -11,7 +11,7 @@ function png(url, Canvas) {
     for(let y=0;y<q.size;y++) for(let x=0;x<q.size;x++) if(q.get(x,y)) cv.fillRect((x+4)*k,(y+4)*k,k,k,'#000000');
     return cv.png();
 }
-function screen(ctx, parked) {
+function screen(ctx) {
     const ui=ctx.ui, Canvas=require('./kit/canvas').Canvas;
     let url='', dir=null, file=null, shown='', visible=false, timer=null, chain=Promise.resolve();
     const retire=async()=> {
@@ -23,7 +23,7 @@ function screen(ctx, parked) {
         if(dir) { try { fs.rmdirSync(dir); } catch(e) {} dir=null; }
     };
     const draw=async()=> {
-        if(!visible || !url || !parked()) { await ui.visible('KFX_QR_GFX',false); await retire(); return; }
+        if(!visible || !url) { await ui.visible('KFX_QR_GFX',false); await retire(); return; }
         if(shown===url) return;
         await retire();
         const root=fs.existsSync('/dev/shm')?'/dev/shm':os.tmpdir();
@@ -34,7 +34,7 @@ function screen(ctx, parked) {
             fs.writeFileSync(next,png(url,Canvas),{mode:0o644}); fs.chmodSync(next,0o644);
             file=next;
             await rb.createResourceHandles([next]);
-            if(!visible || !url || !parked()) { await retire(); return; }
+            if(!visible || !url) { await retire(); return; }
             await ui.comp('KFX_QR_GFX').setValue(0,'Graphic',next,'ResourceId');
             await ui.rhmi.flush();
             await ui.visible('KFX_QR_GFX',true);
@@ -47,8 +47,7 @@ function screen(ctx, parked) {
     ui.onClick('KFX_BACK',()=>{close();return ui.close('KFX_QR');});
     return {
         show(value) { url=value; if(timer)clearTimeout(timer); timer=setTimeout(()=>{close();ui.close('KFX_QR');},180000); return ui.open('KFX_QR'); },
-        close,
-        moving() { if(url && !parked()){close();ui.close('KFX_QR');} }
+        close
     };
 }
 module.exports={screen,png};

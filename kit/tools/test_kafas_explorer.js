@@ -13,7 +13,7 @@ async function testCaptureControls(){
     const source=fs.readFileSync(path.join(__dirname,'../../apps/kafas_explorer/main.js'),'utf8');
     const clicks={}, fields={}, enabled={};
     const app=new EventEmitter();
-    let visible, timer, starts=0, stops=0, scans=0, uploads=0, rec;
+    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec;
     class FakeRecorder {
         constructor(){rec=this;this.file='recording.jsonl';this.active=false;this.count=0;this.skipped=0;}
         start(catalog){assert(catalog);this.active=true;starts++;}
@@ -24,11 +24,11 @@ async function testCaptureControls(){
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
     const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
-    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(){uploads++;return Promise.resolve('url');},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {moving(){},close(){},show(){}};}},'./capture_plan':{DATA}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./kit/tls_dates':{}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
     assert.strictEqual(enabled.KFX_START,true);
-    assert.strictEqual(enabled.KFX_EXPORT,false);
+    assert.strictEqual(enabled.KFX_EXPORT,true);
     fields.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
     timer();
     assert.strictEqual(enabled.KFX_SCAN,true);
@@ -38,13 +38,16 @@ async function testCaptureControls(){
     assert.strictEqual(enabled.KFX_START,false);assert.strictEqual(enabled.KFX_STOP,true);
     clicks.KFX_START();assert.strictEqual(starts,1);
     clicks.KFX_STOP();assert.strictEqual(stops,1);assert(!rec.active);
-    assert.strictEqual(enabled.KFX_START,true);assert.strictEqual(enabled.KFX_EXPORT,false);
-    await clicks.KFX_EXPORT();clicks.KFX_USB();assert.strictEqual(uploads,0);
+    assert.strictEqual(enabled.KFX_START,true);assert.strictEqual(enabled.KFX_EXPORT,true);
+    const pending=clicks.KFX_EXPORT();assert.strictEqual(uploads,1);assert.strictEqual(enabled.KFX_EXPORT,false);
+    fields.statusCarSpeed2({speedVehicleCentreOfGravity:7680});timer();assert.strictEqual(cancels,0);
+    finishUpload('url');await pending;assert.strictEqual(qrShows,1);assert.strictEqual(cancels,0);
+    clicks.KFX_USB();assert.strictEqual(uploads,1);
     clicks.KFX_SCAN();assert.strictEqual(scans,2);
     clicks.KFX_START();assert.strictEqual(starts,2);
     clicks.KFX_STOP();
     app.emit('shutdown');
-    console.log('PASS passive capture controls independent of speed; export remains stationary-only');
+    console.log('PASS passenger capture and phone export independent of speed; USB remains stationary-only');
 }
 
 async function run(){

@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: targeted traffic sign, no-passing, foresight, lane and front vehicle signals. Manual recording and encrypted export.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -100,7 +100,7 @@
         [
           "button",
           "KFX_EXPORT",
-          "Export encrypted via ntfy (parked)"
+          "Export encrypted via ntfy"
         ],
         [
           "button",
@@ -131,7 +131,7 @@
         [
           "text",
           "KFX_QR_HELP",
-          "Encrypted file. QR is private."
+          "Passenger only. Keep QR private."
         ],
         [
           "button",

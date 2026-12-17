@@ -16,13 +16,13 @@ mgu.run({
         let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
         let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false;
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
-        const qr=screen(ctx,parked);
+        const qr=screen(ctx);
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
             const rows={KFX_STATUS:rec.active?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
-            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
+            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
         const release=()=>{capturing=false;generation++;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
@@ -62,7 +62,6 @@ mgu.run({
             speed=typeof raw==='number'&&isFinite(raw)&&raw>=0&&raw<65535?raw/64:null;
             speedAt=Date.now();
             rec.event(VEHICLE,SPEED,v);
-            if(!parked()){if(cancelUpload)cancelUpload();qr.moving();}
         };
         const conditionHandler=v=>{
             lastState=v; condition=conditionNumber(v&&v.statusConditionVehicle);
@@ -77,11 +76,11 @@ mgu.run({
         ui.onClick('KFX_START',start);
         ui.onClick('KFX_STOP',()=>{if(rec.active)end('manual stop');});
         ui.onClick('KFX_EXPORT',async()=>{
-            if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;
+            if(stopped||busy||rec.active||!fs.existsSync(rec.file))return;
             busy=true;status='Encrypting and uploading selected recording';render();
             try{
                 const url=await upload(rec.file,require('./kit/tls_dates'),cancel=>{cancelUpload=cancel;},p=>{status='Uploading '+p.part+'/'+p.total+' ('+Math.ceil(p.bytes/1024)+' KiB)';render();});
-                if(!parked())throw Error('Car not stationary');
+                if(stopped)return;
                 status='Encrypted export ready';
                 await qr.show(url);
             }catch(e){const why=String(e&&e.message||'Unknown error').replace(/https?:[^ ]+/g,'[url]').slice(0,100);status='Export: '+why;log.warn('KAFAS export: '+why);}
@@ -90,7 +89,6 @@ mgu.run({
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
         const timer=setInterval(()=>{
             rec.tick();if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
-            if(!parked()){if(cancelUpload)cancelUpload();qr.moving();}
             render();
         },1000);
         app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(rec.active)rec.stop('app shutdown');release();gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});
