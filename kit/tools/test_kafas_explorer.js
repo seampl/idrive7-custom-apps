@@ -7,7 +7,48 @@ const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
 const spec=require('../../apps/kafas_explorer/app.json');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
+
+async function testCaptureControls(){
+    const vm=require('vm');
+    const source=fs.readFileSync(path.join(__dirname,'../../apps/kafas_explorer/main.js'),'utf8');
+    const clicks={}, fields={}, enabled={};
+    const app=new EventEmitter();
+    let visible, timer, starts=0, stops=0, scans=0, uploads=0, rec;
+    class FakeRecorder {
+        constructor(){rec=this;this.file='recording.jsonl';this.active=false;this.count=0;this.skipped=0;}
+        start(catalog){assert(catalog);this.active=true;starts++;}
+        stop(){this.active=false;stops++;}
+        event(){}
+        meta(){}
+        tick(){}
+    }
+    const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
+    const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(){uploads++;return Promise.resolve('url');},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {moving(){},close(){},show(){}};}},'./capture_plan':{DATA}};
+    vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
+    visible('MAIN',true);
+    assert.strictEqual(enabled.KFX_START,true);
+    assert.strictEqual(enabled.KFX_EXPORT,false);
+    fields.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
+    timer();
+    assert.strictEqual(enabled.KFX_SCAN,true);
+    assert.strictEqual(enabled.KFX_START,true);
+    clicks.KFX_START();
+    assert.strictEqual(starts,1);assert.strictEqual(scans,1);assert(rec.active);
+    assert.strictEqual(enabled.KFX_START,false);assert.strictEqual(enabled.KFX_STOP,true);
+    clicks.KFX_START();assert.strictEqual(starts,1);
+    clicks.KFX_STOP();assert.strictEqual(stops,1);assert(!rec.active);
+    assert.strictEqual(enabled.KFX_START,true);assert.strictEqual(enabled.KFX_EXPORT,false);
+    await clicks.KFX_EXPORT();clicks.KFX_USB();assert.strictEqual(uploads,0);
+    clicks.KFX_SCAN();assert.strictEqual(scans,2);
+    clicks.KFX_START();assert.strictEqual(starts,2);
+    clicks.KFX_STOP();
+    app.emit('shutdown');
+    console.log('PASS passive capture controls independent of speed; export remains stationary-only');
+}
+
 async function run(){
+    await testCaptureControls();
     const sample={interfaces:{'de.bmw.Test':{fields:{status:{dataRef:'outer',getter:{id:1},notifier:{}},unrelated:{dataRef:'plain',getter:{id:2}}}},'de.bmw.dass.GapVehicleAhead':{fields:{data:{dataRef:'plain',notifier:{}}}},'other.Service':{fields:{speedLimit:{notifier:{}}}}},datatypes:{outer:{type:'struct',members:[{name:'item',dataRef:'nested'}]},nested:{type:'struct',members:[{name:'trafficSignSpeedLimit',dataRef:'plain'}]},plain:{type:'uint'}}};
     const file=path.join(dir,'catalog.json');fs.writeFileSync(file,JSON.stringify(sample));
     const cat=scan(file);assert.strictEqual(cat.inventory.length,3);assert.strictEqual(cat.matches.length,2);

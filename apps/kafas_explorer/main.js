@@ -22,7 +22,7 @@ mgu.run({
             if(!mainVisible)return;
             const rows={KFX_STATUS:rec.active?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
-            const enabled={KFX_SCAN:parked()&&!rec.active&&!busy,KFX_START:parked()&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
+            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
         const release=()=>{capturing=false;generation++;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
@@ -38,7 +38,7 @@ mgu.run({
             }catch(e){if(!gate&&gen===generation)rec.meta('subscription',{iface,available:false,error:'Unavailable'});}
         };
         const start=()=>{
-            if(!guard()||busy||rec.active)return;
+            if(stopped||busy||rec.active)return;
             if(!catalog)readCatalog();
             try {
                 const requested=Object.keys(DATA).map(iface=>({iface,fields:DATA[iface]}));
@@ -73,7 +73,7 @@ mgu.run({
         watch(VEHICLE,{[SPEED]:speedHandler},0,true);
         watch(CONDITION,{[STATE]:conditionHandler},0,true);
         ui.onVisible((name,on)=>{if(name==='MAIN'){mainVisible=on;if(on){Object.keys(shown).forEach(k=>delete shown[k]);render();}}});
-        ui.onClick('KFX_SCAN',()=>{if(guard()&&!rec.active&&!busy)readCatalog();render();});
+        ui.onClick('KFX_SCAN',()=>{if(!stopped&&!rec.active&&!busy)readCatalog();render();});
         ui.onClick('KFX_START',start);
         ui.onClick('KFX_STOP',()=>{if(rec.active)end('manual stop');});
         ui.onClick('KFX_EXPORT',async()=>{

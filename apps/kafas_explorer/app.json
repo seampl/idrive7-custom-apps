@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: targeted traffic sign, no-passing, foresight, lane and front vehicle signals. Manual recording and encrypted export.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -84,18 +84,18 @@
         ],
         [
           "button",
-          "KFX_SCAN",
-          "Scan signal catalog"
-        ],
-        [
-          "button",
           "KFX_START",
-          "Start new recording (parked)"
+          "Scan and start recording"
         ],
         [
           "button",
           "KFX_STOP",
           "Stop recording"
+        ],
+        [
+          "button",
+          "KFX_SCAN",
+          "Scan signal catalog"
         ],
         [
           "button",
