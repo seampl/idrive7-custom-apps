@@ -23,7 +23,7 @@ async function testCaptureControls(){
         tick(){}
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
-    const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
+    const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
     const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(){uploads++;return Promise.resolve('url');},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {moving(){},close(){},show(){}};}},'./capture_plan':{DATA}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
