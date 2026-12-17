@@ -2,7 +2,7 @@ name: KAFAS Explorer package
 on:
   push:
     branches: ['experiment/kafas-explorer']
-    paths: ['apps/kafas_explorer/**', 'docs/kafas.html', 'kit/tools/test_kafas_browser.js', '.github/workflows/kafas-package.yml']
+    paths: ['apps/kafas_explorer/**', 'docs/kafas.html', 'kit/tools/test_kafas_browser.js', 'kit/tools/test_kafas_explorer.js', '.github/workflows/kafas-package.yml']
   workflow_dispatch:
 permissions:
   contents: read

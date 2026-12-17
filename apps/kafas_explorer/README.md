@@ -2,8 +2,8 @@
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
-1. Na postoju otwórz aplikację i wybierz **Scan signal catalog**.
-2. Wybierz **Start new recording**. Zapisuje katalog BMW SOME/IP (wszystkie nazwy pól i dopasowania), surowe wartości z GapVehicleAhead, DisplayDataServer, prędkość i stan auta. W tej wersji nie znamy jeszcze właściwych sygnałów znaków. Nie wszystkie usługi są dostępne w każdym samochodzie.
+1. Otwórz aplikację i wybierz **Scan and start recording** przed ruszeniem lub poproś pasażera o uruchomienie.
+2. Rejestrator automatycznie skanuje katalog, jeśli nie jest dostępny. Zapisuje katalog BMW SOME/IP (wszystkie nazwy pól i dopasowania), surowe wartości z GapVehicleAhead, DisplayDataServer, prędkość i stan auta. W tej wersji nie znamy jeszcze właściwych sygnałów znaków. Nie wszystkie usługi są dostępne w każdym samochodzie.
 3. Przy pierwszym przejeździe pozostaw aplikację otwartą. Nie dotykaj iDrive podczas jazdy. Zapamiętaj trasę i znaki, albo poproś pasażera o zanotowanie czasu/znaku.
 4. Na postoju wybierz **Stop recording**, potem **Export encrypted via ntfy**. Zeskanuj QR i pobierz plik JSONL na telefonie. W razie problemu wybierz **Copy last log to USB**. Jeżeli przeglądarka nie pozwala pobrać zaszyfrowanego pliku bezpośrednio, strona udostępnia awaryjny wariant ręcznego pobrania i odszyfrowania.
 5. Przekaż plik do analizy prywatnie, nie publikuj zdjęcia QR: zawiera klucz odszyfrowania.
