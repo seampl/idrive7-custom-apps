@@ -9,6 +9,7 @@ const VEHICLE='de.bmw.infotainment.vehicle.Vehicle2', SPEED='statusCarSpeed2';
 const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleCondition';
 const { DATA } = require('./capture_plan');
 const { Diagnostics, instancesFor } = require('./diagnostics');
+const { runProbe, PLAN, TARGET } = require('./uds_probe');
 const conditionNumber = v => typeof v === 'number' ? v : ({ PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3, WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8, FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 })[v];
 mgu.run({
     async start(ctx) {
@@ -16,14 +17,16 @@ mgu.run({
         const rec = new Recorder(ctx.dataDir);
         let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
         let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false, diagnostics=null;
+        let probing=false, probeCancelled=false, probeResult=null;
+        const probeSafe=()=>{const age=Date.now()-speedAt;return !stopped&&mainVisible&&speed===0&&age>=0&&age<=5000&&[7,8,10].includes(condition);};
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
         const qr=screen(ctx);
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
-            const rows={KFX_STATUS:rec.active?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned'};
+            const rows={KFX_STATUS:rec.active&&!probing?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned',KFX_UDS_STATUS:probeResult||('ECU probe: '+(probeSafe()?'ready':'stop and switch ignition on'))};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
-            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
+            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active&&!probeCancelled,KFX_UDS:probeSafe()&&!rec.active&&!busy,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
         const release=()=>{capturing=false;generation++;if(diagnostics)diagnostics.stop();diagnostics=null;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
@@ -62,25 +65,61 @@ mgu.run({
             }catch(e){status='Cannot start recording';}
             render();
         };
+        const cancelProbe=reason=>{
+            if(!probing||probeCancelled)return;
+            probeCancelled=true;status='ECU probe stopped: '+reason;
+            rec.meta('uds_cancel',{reason});render();
+        };
+        const startProbe=async()=>{
+            if(stopped||busy||rec.active||!probeSafe())return;
+            busy=true;probing=true;probeCancelled=false;probeResult=null;
+            status='Starting read-only KAFAS ECU probe';render();
+            try {
+                const requested=PLAN.map(p=>({ecu:TARGET,did:p.did,name:p.name}));
+                rec.start(null,requested,'uds-probe');
+                rec.event(VEHICLE,SPEED,lastSpeed,true);
+                rec.event(CONDITION,STATE,lastState,true);
+                rec.meta('uds_start',{ecu:TARGET,addressSource:'G20 SVT mapping in kit/runtime/ecus.js',service:0x22,oneShot:true});
+                const summary=await runProbe({
+                    signals,log,
+                    live:()=>probing&&!probeCancelled&&rec.active&&probeSafe(),
+                    record:(kind,value)=>rec.meta(kind,value),
+                    progress:text=>{if(!probeCancelled){status=text;render();}}
+                });
+                rec.meta('uds_summary',summary);
+                probeResult='ECU: '+summary.positive+'/'+summary.planned+' replies'+(summary.SLI?' | SLI: '+summary.SLI.label:'')+(summary.variant?' | '+summary.variant.label:'');
+                status='ECU probe: '+summary.reason;
+                if(rec.active)rec.stop(summary.reason);
+            }catch(e){
+                const why=String(e&&e.message||e).slice(0,100);
+                rec.meta('uds_error',{error:why});
+                if(rec.active)rec.stop('probe error');
+                status='ECU probe failed: '+why;
+            }finally{probing=false;probeCancelled=false;busy=false;render();}
+        };
         const speedHandler=v=>{
             lastSpeed=v;
             const raw=v&&v.speedVehicleCentreOfGravity;
             speed=typeof raw==='number'&&isFinite(raw)&&raw>=0&&raw<65535?raw/64:null;
             speedAt=Date.now();
             rec.event(VEHICLE,SPEED,v);
+            if(probing&&!probeSafe())cancelProbe('vehicle moved or speed unavailable');
+            render();
         };
         const conditionHandler=v=>{
             lastState=v; condition=conditionNumber(v&&v.statusConditionVehicle);
             rec.event(CONDITION,STATE,v);
-            if(rec.active&&((condition>=1&&condition<=3)||condition===12))end('vehicle stopped');
+            if(probing&&!probeSafe())cancelProbe('ignition or vehicle state changed');
+            if(capturing&&rec.active&&((condition>=1&&condition<=3)||condition===12))end('vehicle stopped');
             render();
         };
         watch(VEHICLE,{[SPEED]:speedHandler},0,true);
         watch(CONDITION,{[STATE]:conditionHandler},0,true);
-        ui.onVisible((name,on)=>{if(name==='MAIN'){mainVisible=on;if(on){Object.keys(shown).forEach(k=>delete shown[k]);render();}}});
+        ui.onVisible((name,on)=>{if(name==='MAIN'){mainVisible=on;if(!on&&probing)cancelProbe('screen closed');if(on){Object.keys(shown).forEach(k=>delete shown[k]);render();}}});
         ui.onClick('KFX_SCAN',()=>{if(!stopped&&!rec.active&&!busy)readCatalog();render();});
         ui.onClick('KFX_START',start);
-        ui.onClick('KFX_STOP',()=>{if(rec.active)end('manual stop');});
+        ui.onClick('KFX_UDS',startProbe);
+        ui.onClick('KFX_STOP',()=>{if(probing)cancelProbe('manual stop');else if(rec.active)end('manual stop');});
         ui.onClick('KFX_EXPORT',async()=>{
             if(stopped||busy||rec.active||!fs.existsSync(rec.file))return;
             busy=true;status='Encrypting and uploading selected recording';render();
@@ -94,11 +133,11 @@ mgu.run({
         });
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
         const timer=setInterval(()=>{
-            rec.tick();if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
+            rec.tick();if(probing&&!probeSafe())cancelProbe('live stationary gate lost');if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
             if(diagnostics)diagnostics.tick();
             render();
         },1000);
-        app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(rec.active)rec.stop('app shutdown');release();gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});
+        app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(probing)cancelProbe('app shutdown');if(rec.active)rec.stop('app shutdown');release();gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});
         render();
     }
 });

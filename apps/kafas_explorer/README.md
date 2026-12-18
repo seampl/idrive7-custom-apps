@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.7
+# KAFAS Explorer 0.1.8
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -23,3 +23,14 @@ Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku: AES-256-GCM, 
 0.1.6: katalog zapisuje dostępne nazwy instancji usług; dla opcjonalnych usług znaków i asysty rejestrator próbuje maksymalnie trzy instancje z katalogu (najpierw 1, jeżeli istnieje). Dodatkowo rejestruje faktyczną dostępność providerów, pola obecne w zainstalowanej konfiguracji SOME/IP oraz wynik odczytu GET. Odczyty tylko dla zadeklarowanych pól z getterem, pojedynczo, najczęściej co 20 s dla danego pola; wyłącznie w trakcie nagrania. Dodano statusy konfiguracji FAS/SLI. Brak zmian w obsłudze i eksporcie telefonu, brak zapisu do ECU.
 
 0.1.7: odczyt tylko do odczytu DisplayDataServer.codingData (SliCodingData, flagi aktywacji prezentacji znaków) i opcjonalnego functionAvailabilityDriverAssistance. Odczyt konfiguracji ma priorytet; po błędzie GET ponowienie najwcześniej za 90 s, żeby nie zajmować usługi kolejnymi timeoutami. W metadanych zapis nazw kluczy wygenerowanej konfiguracji zamiast wnioskowania o notifierze na podstawie nazwy z katalogu. Nie zmienia kodowania, ustawień ani oprogramowania sterowników.
+
+
+## Test UDS na postoju (0.1.8)
+
+1. Zatrzymaj samochód, włącz zapłon, zabezpiecz pojazd. Na czas próby zatrzymaj inne aplikacje odczytujące UDS (np. pomiary temperatur EGS/DME), aby nie konkurować o TASU.
+2. Otwórz KAFAS Explorer i poczekaj na **ECU probe: ready**. Wybierz **Read KAFAS ECU (parked)**. To oddzielne nagranie: zachowuje poprzedni log tak jak zwykłe Scan and start recording. Nie uruchamia pasywnego skanowania SOME/IP.
+3. Po zakończeniu zobaczysz liczbę poprawnie zdekodowanych odpowiedzi, status SLI i wariant KAFAS, o ile zostały odczytane. Eksportuj log przez **Export encrypted via ntfy** (QR) lub USB. Przy błędzie również eksportuj log.
+4. Adres 0x5D pochodzi z mapy rzeczywistego G20 w kit/runtime/ecus.js. Odczyt F150 zapisuje indeks SGBD, nie przesądza o zgodności egzemplarza z wersją KAFAS04.prg. Następne DIDs: D374, D807, D6BC, 4046, 4004, 40A2, 40A4, E47A, zgodnie z tabelą SG_FUNKTIONEN w dostarczonym PRG. Dane 40A2/40A4 na razie zachowujemy jako surowe odpowiedzi. E47A oznacza średnie odległości powtarzania znaków, nie bieżącą prędkość.
+5. Jedna sekwencja po ręcznym naciśnięciu, najwyżej dziewięć pojedynczych fizycznych żądań 0x22. Ścisła lista DID i adresu, blokada innych usług UDS, bez ponawiania zajętego transportu, timeoutów oraz bez zmiany sesji. Wiadomości nie są wysyłane przy braku aktualnej prędkości 0 km/h, niewłaściwym stanie zapłonu lub po zamknięciu ekranu. Po przerwaniu zostaje poczekanie na już rozpoczęty odczyt; następne nie są wysyłane. Brak autostartu i trwałych zmian sterowników.
+
+Log ma captureMode=uds-probe oraz wpisy uds_start, uds_transport, uds_result (request, raw, status, długości, NRC, opcjonalne decoded), uds_cancel i uds_summary. Dekodowanie tylko przy zgodnej długości, z nieznanymi kodami oznaczonymi jako Unknown. Status SLI z D374 to konfiguracja funkcji, nie rozpoznany znak. Danych nie używamy jeszcze w Speed Limit.

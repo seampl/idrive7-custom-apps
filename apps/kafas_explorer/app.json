@@ -1,8 +1,8 @@
 {
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
-  "description": "Read-only research: targeted traffic sign, no-passing, foresight, lane and front vehicle signals. Manual recording and encrypted export.",
-  "version": "0.1.7",
+  "description": "Read-only research: vehicle signs, assistance and single-shot KAFAS ECU diagnostics with encrypted export.",
+  "version": "0.1.8",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -83,6 +83,16 @@
       "_optional": "Vehicle-specific research signals",
       "_instances": "*",
       "functionAvailabilityDriverAssistance": "rs"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "Stationary KAFAS ECU read-only probe",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     }
   },
   "screens": [
@@ -105,6 +115,16 @@
           "text",
           "KFX_CANDIDATES",
           "Catalog: not scanned"
+        ],
+        [
+          "text",
+          "KFX_UDS_STATUS",
+          "ECU probe: ready when stopped"
+        ],
+        [
+          "button",
+          "KFX_UDS",
+          "Read KAFAS ECU (parked)"
         ],
         [
           "button",
@@ -134,7 +154,7 @@
         [
           "text",
           "KFX_HELP",
-          "Read only. No ECU coding or control."
+          "ECU probe: read only; no coding or control."
         ]
       ]
     },

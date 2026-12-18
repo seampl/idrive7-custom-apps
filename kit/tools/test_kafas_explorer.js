@@ -6,6 +6,8 @@ const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/e
 const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
 const {Diagnostics,instancesFor,POLL_MS,RETRY_MS}=require('../../apps/kafas_explorer/diagnostics');
 const spec=require('../../apps/kafas_explorer/app.json');
+const {TARGET,IFACE,INSTANCE,PLAN:UDS_PLAN,OPTIONS,decode,allowedRequest,guardedSignals,runProbe}=require('../../apps/kafas_explorer/uds_probe');
+const {Diag}=require('../runtime/diag');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
 
@@ -14,10 +16,10 @@ async function testCaptureControls(){
     const source=fs.readFileSync(path.join(__dirname,'../../apps/kafas_explorer/main.js'),'utf8');
     const clicks={}, fields={}, enabled={};
     const app=new EventEmitter();
-    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec;
+    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec, probes=0, finishProbe, probeOpts;
     class FakeRecorder {
         constructor(){rec=this;this.file='recording.jsonl';this.active=false;this.count=0;this.skipped=0;}
-        start(catalog){assert(catalog);this.active=true;starts++;}
+        start(catalog,requested,mode){assert(catalog||mode==='uds-probe');this.active=true;starts++;}
         stop(){this.active=false;stops++;}
         event(){}
         meta(){}
@@ -25,11 +27,11 @@ async function testCaptureControls(){
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
     const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
-    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./kit/tls_dates':{}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./uds_probe':{PLAN:UDS_PLAN,TARGET,runProbe(opts){probes++;probeOpts=opts;assert(opts.live());return new Promise(resolve=>{finishProbe=resolve;});}},'./kit/tls_dates':{}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
     assert.strictEqual(enabled.KFX_START,true);
-    assert.strictEqual(enabled.KFX_EXPORT,true);
+    assert.strictEqual(enabled.KFX_EXPORT,true);assert.strictEqual(enabled.KFX_UDS,false);
     fields.statusCarSpeed2({speedVehicleCentreOfGravity:6400});
     timer();
     assert.strictEqual(enabled.KFX_SCAN,true);
@@ -47,7 +49,23 @@ async function testCaptureControls(){
     clicks.KFX_SCAN();assert.strictEqual(scans,2);
     clicks.KFX_START();assert.strictEqual(starts,2);
     clicks.KFX_STOP();
+    assert.strictEqual(enabled.KFX_UDS,false);
+    clicks.KFX_UDS();assert.strictEqual(probes,0);
+    fields.statusCarSpeed2({speedVehicleCentreOfGravity:0});
+    assert.strictEqual(enabled.KFX_UDS,false);
+    fields.VehicleCondition({statusConditionVehicle:'PRUEFEN_ANALYSE_DIAGNOSE'});
+    assert.strictEqual(enabled.KFX_UDS,true);
+    const probe=clicks.KFX_UDS();assert.strictEqual(probes,1);assert.strictEqual(enabled.KFX_START,false);
+    assert.strictEqual(enabled.KFX_UDS,false);assert.strictEqual(enabled.KFX_EXPORT,false);
+    clicks.KFX_UDS();assert.strictEqual(probes,1);
+    fields.statusCarSpeed2({speedVehicleCentreOfGravity:64});assert(!probeOpts.live());
+    fields.statusCarSpeed2({speedVehicleCentreOfGravity:0});assert(!probeOpts.live());
+    finishProbe({reason:'cancelled',positive:1,planned:UDS_PLAN.length});await probe;
+    assert.strictEqual(enabled.KFX_EXPORT,true);assert.strictEqual(enabled.KFX_UDS,true);
+    const probe2=clicks.KFX_UDS();assert.strictEqual(probes,2);
+    visible('MAIN',false);assert(!probeOpts.live());finishProbe({reason:'cancelled',positive:0,planned:UDS_PLAN.length});await probe2;
     app.emit('shutdown');
+    console.log('PASS stationary ECU probe UI, exclusive execution, movement and screen-close cancellation');
     console.log('PASS passenger capture and phone export independent of speed; USB remains stationary-only');
 }
 
@@ -92,9 +110,79 @@ async function testDiagnostics(){
     console.log('PASS catalog instances, late availability, bounded read-only GETs, errors and cancellation');
 }
 
+async function testUdsProbe(){
+    const d374=UDS_PLAN.find(p=>p.did===0xD374);
+    const d807=UDS_PLAN.find(p=>p.did===0xD807);
+    const d6bc=UDS_PLAN.find(p=>p.did===0xD6BC);
+    assert.strictEqual(decode(d374,[0x62,0xD3,0x74,3,0,1,2,4]).decoded.SLI.label,'Operational');
+    assert.strictEqual(decode(d374,[0x62,0xD3,0x74,0,3,0,0,0]).decoded.SLI.label,'Off');
+    assert.strictEqual(decode(d374,[0x62,0xD3,0x74,0,0]).status,'unexpected_length');
+    assert.strictEqual(decode(d374,[0x62,0xD3,0x75,0,0,0,0,0]).status,'unexpected_response');
+    assert.strictEqual(decode(d374,[0x7F,0x22,0x31]).nrc,'31');
+    assert.strictEqual(decode(d807,[0x62,0xD8,0x07,1]).decoded.variant.label,'MID');
+    assert.strictEqual(decode(d807,[0x62,0xD8,0x07,9]).decoded.variant.label,'Unknown');
+    assert.strictEqual(decode(d6bc,[0x62,0xD6,0xBC,1,255]).decoded.progressPercent,null);
+    assert.strictEqual(decode(d374,null).status,'timeout');
+    const req={sourceAddress:0xF2,targetAddress:TARGET,serviceID:0x22,subroutineID:0,udsDataLength:2,udsData:Buffer.from([0xD3,0x74]),deadlockTime:0};
+    assert(allowedRequest('sendTasuRequest',req));
+    for(const sid of [0x10,0x11,0x14,0x19,0x27,0x2E,0x2F,0x31,0x34,0x3E])assert(!allowedRequest('sendTasuRequest',Object.assign({},req,{serviceID:sid})));
+    for(const did of [0xD3A9,0xD3AB,0xE47B,0x4001,0xF013,0xFFFF])assert(!allowedRequest('sendTasuRequest',Object.assign({},req,{udsData:Buffer.from([did>>8,did&255])})));
+    assert(!allowedRequest('sendTasuRequest',Object.assign({},req,{targetAddress:0xDF})));
+    assert(!allowedRequest('setValue',req));
+    assert(!allowedRequest('sendTasuRequest',Object.assign({},req,{udsData:Buffer.from([0xD3,0x74,0xD8,7]),udsDataLength:4})));
+    const block=guardedSignals({call(){throw Error('must not send');}},()=>false);
+    assert.throws(()=>block.call({},'sendTasuRequest',req,1000),/blocked/);
+    const log={info(){},warn(){}};
+    async function exercise(mode){
+        let receive,live=true,shutdowns=0;
+        const calls=[],records=[];
+        const proxy={shutdown(){shutdowns++;return Promise.resolve();}};
+        const signals={
+            proxy(iface,instance){assert.strictEqual(iface,IFACE);assert.strictEqual(instance,INSTANCE);return Promise.resolve(proxy);},
+            on(p,name,cb){assert.strictEqual(name,'sendTasuResponse');receive=cb;return Promise.resolve();},
+            onAvailable(p,cb){cb(mode!=='unavailable');return Promise.resolve();},
+            call(p,method,args,timeout){
+                assert(allowedRequest(method,args));assert.strictEqual(timeout,OPTIONS.callTimeoutMs);
+                const did=args.udsData[0]*256+args.udsData[1];
+                calls.push(did);
+                if(mode==='busy')return Promise.resolve({TasuErrorEnum:'APP_REQUEST_TEMPORARILY_NOT_ACCEPTED'});
+                const item=UDS_PLAN.find(p=>p.did===did);
+                let payload=[0x62,did>>8,did&255].concat(Array(item.length).fill(0));
+                if(did===0xD374)payload=[0x62,0xD3,0x74,0,3,0,4,0];
+                if(mode==='nrc'&&did===0xD374)payload=[0x7F,0x22,0x31];
+                if(mode==='reject'&&did===0xD374)payload=[0x7F,0x22,0x21];
+                if(mode==='cancel')live=false;
+                const header=Array(9).fill(0);header[6]=TARGET;
+                receive({errorCode:'NO_ERROR',udsResponse:Buffer.from(header.concat(payload))});
+                return Promise.resolve({TasuErrorEnum:'NO_ERROR'});
+            }
+        };
+        const summary=await runProbe({signals,log,live:()=>live,record:(kind,value)=>records.push({kind,value}),pause:()=>Promise.resolve(),makeDiag:(s,l)=>new Diag(s,l)});
+        assert.strictEqual(shutdowns,1);
+        return {summary,calls,records};
+    }
+    const good=await exercise('good');assert.deepStrictEqual(good.calls,UDS_PLAN.map(p=>p.did));assert.strictEqual(good.summary.positive,UDS_PLAN.length);assert.strictEqual(good.summary.SLI.label,'Off');
+    assert(good.records.some(r=>r.kind==='uds_result'&&r.value.did==='D374'&&r.value.raw==='62 D3 74 00 03 00 04 00'));
+    const nrc=await exercise('nrc');assert.strictEqual(nrc.calls.length,UDS_PLAN.length);assert.strictEqual(nrc.summary.positive,UDS_PLAN.length-1);
+    const reject=await exercise('reject');assert.strictEqual(reject.calls.length,2);assert.strictEqual(reject.summary.reason,'negative response 21');
+    const busy=await exercise('busy');assert.strictEqual(busy.calls.length,1);assert.strictEqual(busy.summary.reason,'transport error');
+    const unavailable=await exercise('unavailable');assert.strictEqual(unavailable.calls.length,0);assert.strictEqual(unavailable.summary.reason,'provider unavailable');
+    const cancel=await exercise('cancel');assert.strictEqual(cancel.calls.length,1);assert.strictEqual(cancel.summary.reason,'cancelled');
+    let timeoutCalls=0;
+    const timeout=await runProbe({
+        signals:{},log,live:()=>true,record(){},pause:()=>Promise.resolve(),
+        makeDiag:()=>({p:{shutdown(){}},available:true,init:async()=>{},physical:async()=>{timeoutCalls++;return null;}})
+    });
+    assert.strictEqual(timeoutCalls,1);assert.strictEqual(timeout.reason,'timeout');
+    assert.deepStrictEqual(spec.signals[IFACE]._methods,['sendTasuRequest']);
+    assert.deepStrictEqual(spec.signals[IFACE]._broadcasts,['sendTasuResponse']);
+    console.log('PASS explicit UDS allowlist, response decode, exact lengths, one-shot sequence, no retries, cancellation and proxy shutdown');
+}
+
 async function run(){
     await testCaptureControls();
     await testDiagnostics();
+    await testUdsProbe();
     const sample={instanceIDs:{'de.bmw.infotainment.fasus.FASuS':{'Main_Instance':16,'1':1}},interfaces:{'de.bmw.Test':{fields:{status:{dataRef:'outer',getter:{id:1},notifier:{}},unrelated:{dataRef:'plain',getter:{id:2}}}},'de.bmw.dass.GapVehicleAhead':{fields:{data:{dataRef:'plain',notifier:{}}}},'other.Service':{fields:{speedLimit:{notifier:{}}}}},datatypes:{outer:{type:'struct',members:[{name:'item',dataRef:'nested'}]},nested:{type:'struct',members:[{name:'trafficSignSpeedLimit',dataRef:'plain'}]},plain:{type:'uint'}}};
     const file=path.join(dir,'catalog.json');fs.writeFileSync(file,JSON.stringify(sample));
     const cat=scan(file);assert.strictEqual(cat.inventory.length,3);assert.strictEqual(cat.matches.length,2);assert.deepStrictEqual(cat.instances['de.bmw.infotainment.fasus.FASuS'],['1','Main_Instance']);
