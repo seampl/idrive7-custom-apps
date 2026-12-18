@@ -9,7 +9,7 @@ const VEHICLE='de.bmw.infotainment.vehicle.Vehicle2', SPEED='statusCarSpeed2';
 const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleCondition';
 const { DATA } = require('./capture_plan');
 const { Diagnostics, instancesFor } = require('./diagnostics');
-const { runProbe, PLAN, TARGET } = require('./uds_probe');
+const { runProbe, PLAN, TARGET, service, requestData } = require('./uds_probe');
 const { startCanCapture } = require('./can_capture');
 const conditionNumber = v => typeof v === 'number' ? v : ({ PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3, WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8, FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 })[v];
 mgu.run({
@@ -82,11 +82,11 @@ mgu.run({
             busy=true;probing=true;probeCancelled=false;probeResult=null;
             status='Starting read-only KAFAS ECU probe';render();
             try {
-                const requested=PLAN.map(p=>({ecu:TARGET,did:p.did,name:p.name}));
+                const requested=PLAN.map(p=>({ecu:TARGET,service:service(p),data:requestData(p),did:p.did,name:p.name}));
                 rec.start(null,requested,'uds-probe');
                 rec.event(VEHICLE,SPEED,lastSpeed,true);
                 rec.event(CONDITION,STATE,lastState,true);
-                rec.meta('uds_start',{ecu:TARGET,addressSource:'G20 SVT mapping in kit/runtime/ecus.js',service:0x22,oneShot:true});
+                rec.meta('uds_start',{ecu:TARGET,addressSource:'G20 SVT mapping in kit/runtime/ecus.js',services:[0x22,0x19],oneShot:true});
                 const summary=await runProbe({
                     signals,log,
                     live:()=>probing&&!probeCancelled&&rec.active&&probeSafe(),

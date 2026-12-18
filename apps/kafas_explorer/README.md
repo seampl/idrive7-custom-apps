@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.10
+# KAFAS Explorer 0.1.11
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -30,8 +30,8 @@ Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku: AES-256-GCM, 
 1. Zatrzymaj samochód, włącz zapłon, zabezpiecz pojazd. Na czas próby zatrzymaj inne aplikacje odczytujące UDS (np. pomiary temperatur EGS/DME), aby nie konkurować o TASU.
 2. Otwórz KAFAS Explorer i poczekaj na **ECU probe: ready**. Wybierz **Read KAFAS ECU (parked)**. To oddzielne nagranie: zachowuje poprzedni log tak jak zwykłe Scan and start recording. Nie uruchamia pasywnego skanowania SOME/IP.
 3. Po zakończeniu zobaczysz liczbę poprawnie zdekodowanych odpowiedzi, status SLI i wariant KAFAS, o ile zostały odczytane. Eksportuj log przez **Export encrypted via ntfy** (QR) lub USB. Przy błędzie również eksportuj log.
-4. Adres 0x5D pochodzi z mapy rzeczywistego G20 w kit/runtime/ecus.js. Odczyt F150 zapisuje indeks SGBD, nie przesądza o zgodności egzemplarza z wersją KAFAS04.prg. Następne DIDs: D374, D807, D6BC, 4046, 4004, 40A2, 40A4, E47A, zgodnie z tabelą SG_FUNKTIONEN w dostarczonym PRG. Dane 40A2/40A4 na razie zachowujemy jako surowe odpowiedzi. E47A oznacza średnie odległości powtarzania znaków, nie bieżącą prędkość.
-5. Jedna sekwencja po ręcznym naciśnięciu, najwyżej dziewięć pojedynczych fizycznych żądań 0x22. Ścisła lista DID i adresu, blokada innych usług UDS, bez ponawiania zajętego transportu, timeoutów oraz bez zmiany sesji. Wiadomości nie są wysyłane przy braku aktualnej prędkości 0 km/h, niewłaściwym stanie zapłonu lub po zamknięciu ekranu. Po przerwaniu zostaje poczekanie na już rozpoczęty odczyt; następne nie są wysyłane. Brak autostartu i trwałych zmian sterowników.
+4. Adres 0x5D pochodzi z mapy rzeczywistego G20 w kit/runtime/ecus.js. Odczyt F150 zapisuje indeks SGBD, nie przesądza o zgodności egzemplarza z wersją KAFAS04.prg. Następne DIDs: D374, D807, D6BC, 4046, 4004, 40A2, 40A4, E47A, zgodnie z tabelą SG_FUNKTIONEN w dostarczonym PRG. Dane 40A2/40A4 w wersjach 0.1.8–0.1.10 były zachowywane jako surowe odpowiedzi. E47A oznacza średnie odległości powtarzania znaków, nie bieżącą prędkość.
+5. Jedna sekwencja po ręcznym naciśnięciu, najwyżej 18 pojedynczych fizycznych żądań (17 odczytów 0x22 i jeden odczyt 0x19 02 0C od wersji 0.1.11). Ścisła lista żądań i adresu, blokada innych usług UDS, bez ponawiania zajętego transportu, timeoutów oraz bez zmiany sesji. Wiadomości nie są wysyłane przy braku aktualnej prędkości 0 km/h, niewłaściwym stanie zapłonu lub po zamknięciu ekranu. Po przerwaniu zostaje poczekanie na już rozpoczęty odczyt; następne nie są wysyłane. Brak autostartu i trwałych zmian sterowników.
 
 Log ma captureMode=uds-probe oraz wpisy uds_start, uds_transport, uds_result (request, raw, status, długości, NRC, opcjonalne decoded), uds_cancel i uds_summary. Dekodowanie tylko przy zgodnej długości, z nieznanymi kodami oznaczonymi jako Unknown. Status SLI z D374 to konfiguracja funkcji, nie rozpoznany znak. Danych nie używamy jeszcze w Speed Limit.
 
@@ -49,3 +49,23 @@ Najpierw na postoju wykonaj i wyeksportuj osobny log **Read KAFAS ECU (parked)**
 ## Eksport 0.1.10
 
 Ekran główny pokazuje typ (ECU lub Sensors) i identyfikator najnowszego oraz poprzedniego logu. Wybierz eksport najnowszego, poprzedniego albo obu. Połączony JSONL zawiera dwa kompletne rekordy session i wszystkie ich wpisy w kolejności od starszej sesji; limit łączny wynosi 4 MiB. Jeśli przekroczy limit, można wyeksportować każdy osobno. Nagrania pozostają dwa, więc trzeci test zastępuje najstarszą sesję. Nie ma zmiany diagnostyki ani limitów nagrywania. Każdy QR ma odrębny adres strony (losowy parametr niebędący kluczem) i etykietę sesji; klucz nadal znajduje się wyłącznie w fragmencie URL. Zapobiega to otwarciu poprzedniej strony z odszyfrowanym logiem przez nawigację zmieniającą wyłącznie hash.
+
+## Rozszerzony odczyt 0.1.11
+
+W tym samym teście na postoju dodano osiem odczytów DID na podstawie KAFAS04.prg i jeden odczyt pamięci błędów. Dotychczasowe dziewięć zapytań zachowano.
+
+| DID / żądanie | Dane |
+|---|---|
+| 406B | Stan wykonania ASW |
+| 4119 | Stan EyeQ |
+| 41F3 | Inicjalizacja MCU/EyeQ, docelowy tryb uruchomienia, surowa wartość ekspozycji |
+| 40A5 | Stan komponentu RoadDescriptionLegacyConstructor |
+| 4202 | Stan AURIX |
+| 19 02 0C | Kody błędów pending/confirmed, surowe bajty statusu, opisy wybranych kodów SWT/kodowania |
+| 1802 | Liczba fizycznych portów i stan linków Ethernet |
+| 6FFD | Liczniki ruchu sieciowego (nie obraz ani treść ramek) |
+| F101 | Surowy aktualny SVK oprogramowania |
+
+40A2, 40A4 i 40A5 dekodują wersję komponentu, surowe liczniki i osobne flagi poprawności/odbioru danych oraz kodowania na podstawie tabel RES i TAB_UFM_DATA. Wartość 0xFFFFFFFF pozostaje surowa; nie zakładamy jednostki czasu ani znaczenia wartości specjalnych. Wskazania dotyczą poszczególnych komponentów i nie potwierdzają rozpoznania znaku ani ogólnej poprawności kodowania. Nieznane DTC są zapisywane z kodem/status byte, bez domyślania się opisu. DTC nie są kasowane. F101 pozostaje surowy; pojemność odpowiedzi ograniczona do 4092 bajtów danych. Nowe odpowiedzi wymagają weryfikacji na docelowym ECU.
+
+Bez zmian w przechwytywaniu pasywnym, eksporcie, Speed Limit i pozostałych aplikacjach. Nadal bez zmiany sesji, zapisu, sterowania lub uruchamiania strumienia obrazu.

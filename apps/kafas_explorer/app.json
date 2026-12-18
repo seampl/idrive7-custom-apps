@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: KAFAS ECU diagnostics, targeted signs and camera stream metadata, passive CAN capture when available, encrypted export.",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
