@@ -3,6 +3,7 @@ const { PLAN } = require('./capture_plan');
 const DEFAULT_INSTANCE = '1';
 const MAX_INSTANCES = 3;
 const POLL_MS = 20000;
+const RETRY_MS = 90000;
 const GAP = 'de.bmw.dass.GapVehicleAhead';
 
 function instancesFor(catalog, iface) {
@@ -32,7 +33,7 @@ class Diagnostics {
         const fields = {};
         Object.keys(PLAN[iface]).forEach(f => {
             const c = config && config.fields && config.fields[f];
-            fields[f] = { present: !!c, getter: !!(c && c.getter), notifier: !!(c && c.notifier) };
+            fields[f] = { present: !!c, getter: !!(c && c.getter), configKeys: c ? Object.keys(c).sort() : [] };
             if (PLAN[iface][f].indexOf('r') >= 0 && fields[f].getter && sub.proxy && typeof sub.proxy.getValue === 'function') {
                 this.tasks.push({iface, instance, sub, field:f, due:0});
             }
@@ -51,7 +52,7 @@ class Diagnostics {
         });
         if (this.busy || !this.rec.active) return Promise.resolve();
         const now = this.now();
-        const task = this.tasks.filter(t => t.due <= now && active(t.sub)).sort((a,b) => a.due-b.due)[0];
+        const task = this.tasks.filter(t => t.due <= now && active(t.sub)).sort((a,b) => (a.field==='codingData'?-1:0) - (b.field==='codingData'?-1:0) || a.due-b.due)[0];
         if (!task) return Promise.resolve();
         task.due = now + POLL_MS;
         this.busy = true;
@@ -61,6 +62,7 @@ class Diagnostics {
             return Promise.resolve(task.sub.proxy.getValue(task.field, 3000)).then(value => {
                 if (!live()) return;
                 if (value === undefined || value === null) {
+                    task.due = this.now() + RETRY_MS;
                     this.rec.meta('get_result', {iface:task.iface, instance:task.instance, field:task.field, ok:false, error:'Empty value'});
                     return;
                 }
@@ -68,6 +70,7 @@ class Diagnostics {
                 this.rec.event(task.iface, task.field, value, true, task.instance, 'get');
             });
         }).catch(e => {
+            task.due = this.now() + RETRY_MS;
             if (live()) this.rec.meta('get_result', {iface:task.iface, instance:task.instance, field:task.field, ok:false, error:errorText(e)});
         }).then(() => { this.busy = false; });
     }
@@ -78,4 +81,4 @@ class Diagnostics {
     }
 }
 
-module.exports = { Diagnostics, instancesFor, POLL_MS };
+module.exports = { Diagnostics, instancesFor, POLL_MS, RETRY_MS };

@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: targeted traffic sign, no-passing, foresight, lane and front vehicle signals. Manual recording and encrypted export.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -29,7 +29,8 @@
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
       "_optional": "Vehicle-specific research signals",
       "functionalLibraryData": "rs",
-      "_instances": "*"
+      "_instances": "*",
+      "codingData": "r"
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
       "_optional": "Vehicle-specific research signals",
@@ -77,6 +78,11 @@
       "settingSpeedLimitAssist": "s",
       "settingSpeedLimitInfoPresentation": "s",
       "_instances": "*"
+    },
+    "de.bmw.dass.driverassistanceapplications.MultimodalControlDriverAssistance": {
+      "_optional": "Vehicle-specific research signals",
+      "_instances": "*",
+      "functionAvailabilityDriverAssistance": "rs"
     }
   },
   "screens": [

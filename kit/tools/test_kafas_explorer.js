@@ -4,7 +4,7 @@ const {scan}=require('../../apps/kafas_explorer/catalog');
 const {Recorder,MAX_MS,signature}=require('../../apps/kafas_explorer/recorder');
 const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/export');
 const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
-const {Diagnostics,instancesFor,POLL_MS}=require('../../apps/kafas_explorer/diagnostics');
+const {Diagnostics,instancesFor,POLL_MS,RETRY_MS}=require('../../apps/kafas_explorer/diagnostics');
 const spec=require('../../apps/kafas_explorer/app.json');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
@@ -74,11 +74,21 @@ async function testDiagnostics(){
     now+=POLL_MS-1;await diagnostics.tick();assert.strictEqual(calls,1);
     now++;fail=true;await diagnostics.tick();assert.strictEqual(calls,2);
     assert(meta.some(x=>x.kind==='get_result'&&!x.value.ok&&x.value.error==='getter failed'));
-    now+=POLL_MS;sub.proxy.getValue=()=>new Promise(resolve=>{finish=resolve;});
+    assert.deepStrictEqual(meta[0].value.fields[field].configKeys,['getter','notifier']);
+    now+=POLL_MS;await diagnostics.tick();assert.strictEqual(calls,2);
+    now+=RETRY_MS-POLL_MS;sub.proxy.getValue=()=>new Promise(resolve=>{finish=resolve;});
     const pending=diagnostics.tick();await Promise.resolve();assert(finish);
     const metaCount=meta.length;
     diagnostics.stop();finish(99);await pending;
     assert.strictEqual(meta.length,metaCount);assert.strictEqual(events.length,1);
+    const order=[];
+    const d2=new Diagnostics(rec,{loadConfig:()=>({fields:{codingData:{getter:{id:5}},functionalLibraryData:{getter:{id:6}},[field]:{getter:{id:7}}}})},()=>now);
+    const proxy={available:true,proxy:{getValue(f){order.push(f);return Promise.resolve({enabled:true});}}};
+    d2.add(iface,'1',proxy);
+    d2.add('de.bmw.infotainment.displaydataserver.DisplayDataServer','1',proxy);
+    await d2.tick();
+    assert.deepStrictEqual(order,['codingData']);
+    d2.stop();
     console.log('PASS catalog instances, late availability, bounded read-only GETs, errors and cancellation');
 }
 
@@ -108,6 +118,7 @@ async function run(){
     assert.notStrictEqual(signature('x','functionalLibraryData',{xSpeedLimitAssist:{sliValue:50}}),signature('x','functionalLibraryData',{xSpeedLimitAssist:{sliValue:70}}));
     Object.keys(PLAN).forEach(i=>{assert.deepStrictEqual(DATA[i],Object.keys(PLAN[i]));Object.keys(PLAN[i]).forEach(f=>assert.strictEqual(spec.signals[i][f],PLAN[i][f]));});
     assert(DATA['de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl'].includes('displaySpeedLimitAndNoPassingRestriction'));
+    assert.strictEqual(PLAN['de.bmw.infotainment.displaydataserver.DisplayDataServer'].codingData,'r');
     assert(rec.start(cat,[]));rec.event('x','y',{long:'x'.repeat(10000)});assert(!rec.active);assert(fs.readFileSync(rec.previous).equals(original));
     const bytes=Buffer.from('test-private-recording'),key=crypto.randomBytes(32),iv=crypto.randomBytes(12),cipher=seal(bytes,key,iv);
     function unseal(buf,k){assert.strictEqual(buf.slice(0,4).toString(),'KFX1');const d=crypto.createDecipheriv('aes-256-gcm',k,buf.slice(4,16));d.setAuthTag(buf.slice(16,32));return Buffer.concat([d.update(buf.slice(32)),d.final()]);}

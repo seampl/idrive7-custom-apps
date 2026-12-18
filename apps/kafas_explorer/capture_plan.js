@@ -38,7 +38,11 @@ const PLAN = {
         "GapVehicleDrivingAhead": "s",
         "DataFrontVehicleExtended": "s"
     },
+    "de.bmw.dass.driverassistanceapplications.MultimodalControlDriverAssistance": {
+        "functionAvailabilityDriverAssistance": "rs"
+    },
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+        "codingData": "r",
         "functionalLibraryData": "rs"
     }
 };
