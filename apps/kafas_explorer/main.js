@@ -10,13 +10,14 @@ const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleConditio
 const { DATA } = require('./capture_plan');
 const { Diagnostics, instancesFor } = require('./diagnostics');
 const { runProbe, PLAN, TARGET } = require('./uds_probe');
+const { startCanCapture } = require('./can_capture');
 const conditionNumber = v => typeof v === 'number' ? v : ({ PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3, WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8, FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 })[v];
 mgu.run({
     async start(ctx) {
         const { ui, log, app, signals } = ctx;
         const rec = new Recorder(ctx.dataDir);
         let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
-        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false, diagnostics=null;
+        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false, diagnostics=null, canCapture=null;
         let probing=false, probeCancelled=false, probeResult=null;
         const probeSafe=()=>{const age=Date.now()-speedAt;return !stopped&&mainVisible&&speed===0&&age>=0&&age<=5000&&[7,8,10].includes(condition);};
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
@@ -24,13 +25,13 @@ mgu.run({
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
-            const rows={KFX_STATUS:rec.active&&!probing?'Recording - traffic signs and assistance':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned',KFX_UDS_STATUS:probeResult||('ECU probe: '+(probeSafe()?'ready':'stop and switch ignition on'))};
+            const rows={KFX_STATUS:rec.active&&!probing?'Recording - signs, camera and CAN':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned',KFX_UDS_STATUS:probeResult||('ECU probe: '+(probeSafe()?'ready':'stop and switch ignition on'))};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
             const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active&&!probeCancelled,KFX_UDS:probeSafe()&&!rec.active&&!busy,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
-        const release=()=>{capturing=false;generation++;if(diagnostics)diagnostics.stop();diagnostics=null;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
-        const end=reason=>{if(rec.active)rec.stop(reason);release();status='Stopped: '+reason;render();};
+        const release=()=>{capturing=false;generation++;if(canCapture){canCapture.stop();canCapture=null;}if(diagnostics)diagnostics.stop();diagnostics=null;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
+        const end=reason=>{release();if(rec.active)rec.stop(reason);status='Stopped: '+reason;render();};
         const readCatalog=()=>{try{catalog=scan();status='Catalog scanned';return true;}catch(e){status='Catalog unavailable';return false;}};
         const guard=()=>{if(!parked()){status='Stop the car first (live speed required)';render();return false;}return true;};
         const watch=async (iface,handlers,gen,gate,instance)=>{
@@ -52,6 +53,7 @@ mgu.run({
                 if(lastState!==null)rec.event(CONDITION,STATE,lastState,true);
                 capturing=true;
                 const gen=++generation;
+                canCapture=startCanCapture(rec,{live:()=>capturing&&rec.active&&gen===generation&&!stopped});
                 diagnostics=new Diagnostics(rec,signals);
                 requested.forEach(({iface,fields,instances})=>{
                     if(!instances.length)rec.meta('subscription',{iface,available:false,error:'No catalog instance'});
@@ -62,7 +64,7 @@ mgu.run({
                     });
                 });
                 status='Recording';
-            }catch(e){status='Cannot start recording';}
+            }catch(e){release();if(rec.active)rec.stop('start error');status='Cannot start recording';}
             render();
         };
         const cancelProbe=reason=>{
@@ -137,7 +139,7 @@ mgu.run({
             if(diagnostics)diagnostics.tick();
             render();
         },1000);
-        app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(probing)cancelProbe('app shutdown');if(rec.active)rec.stop('app shutdown');release();gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});
+        app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(probing)cancelProbe('app shutdown');release();if(rec.active)rec.stop('app shutdown');gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});
         render();
     }
 });

@@ -8,6 +8,7 @@ const {Diagnostics,instancesFor,POLL_MS,RETRY_MS}=require('../../apps/kafas_expl
 const spec=require('../../apps/kafas_explorer/app.json');
 const {TARGET,IFACE,INSTANCE,PLAN:UDS_PLAN,OPTIONS,decode,allowedRequest,guardedSignals,runProbe}=require('../../apps/kafas_explorer/uds_probe');
 const {Diag}=require('../runtime/diag');
+const {inventory,parseLine,startCanCapture,FILTER,PERIOD_MS,MAX_CAPTURED,MAX_RECORDED}=require('../../apps/kafas_explorer/can_capture');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
 
@@ -16,7 +17,7 @@ async function testCaptureControls(){
     const source=fs.readFileSync(path.join(__dirname,'../../apps/kafas_explorer/main.js'),'utf8');
     const clicks={}, fields={}, enabled={};
     const app=new EventEmitter();
-    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec, probes=0, finishProbe, probeOpts;
+    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec, probes=0, finishProbe, probeOpts, canStarts=0, canStops=0;
     class FakeRecorder {
         constructor(){rec=this;this.file='recording.jsonl';this.active=false;this.count=0;this.skipped=0;}
         start(catalog,requested,mode){assert(catalog||mode==='uds-probe');this.active=true;starts++;}
@@ -27,7 +28,7 @@ async function testCaptureControls(){
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
     const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
-    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./uds_probe':{PLAN:UDS_PLAN,TARGET,runProbe(opts){probes++;probeOpts=opts;assert(opts.live());return new Promise(resolve=>{finishProbe=resolve;});}},'./kit/tls_dates':{}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./uds_probe':{PLAN:UDS_PLAN,TARGET,runProbe(opts){probes++;probeOpts=opts;assert(opts.live());return new Promise(resolve=>{finishProbe=resolve;});}},'./can_capture':{startCanCapture(rec,opts){assert(opts.live());canStarts++;return {stop(){canStops++;}};}},'./kit/tls_dates':{}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
     assert.strictEqual(enabled.KFX_START,true);
@@ -37,10 +38,10 @@ async function testCaptureControls(){
     assert.strictEqual(enabled.KFX_SCAN,true);
     assert.strictEqual(enabled.KFX_START,true);
     clicks.KFX_START();
-    assert.strictEqual(starts,1);assert.strictEqual(scans,1);assert(rec.active);
+    assert.strictEqual(starts,1);assert.strictEqual(scans,1);assert(rec.active);assert.strictEqual(canStarts,1);
     assert.strictEqual(enabled.KFX_START,false);assert.strictEqual(enabled.KFX_STOP,true);
     clicks.KFX_START();assert.strictEqual(starts,1);
-    clicks.KFX_STOP();assert.strictEqual(stops,1);assert(!rec.active);
+    clicks.KFX_STOP();assert.strictEqual(stops,1);assert(!rec.active);assert.strictEqual(canStops,1);
     assert.strictEqual(enabled.KFX_START,true);assert.strictEqual(enabled.KFX_EXPORT,true);
     const pending=clicks.KFX_EXPORT();assert.strictEqual(uploads,1);assert.strictEqual(enabled.KFX_EXPORT,false);
     fields.statusCarSpeed2({speedVehicleCentreOfGravity:7680});timer();assert.strictEqual(cancels,0);
@@ -55,7 +56,7 @@ async function testCaptureControls(){
     assert.strictEqual(enabled.KFX_UDS,false);
     fields.VehicleCondition({statusConditionVehicle:'PRUEFEN_ANALYSE_DIAGNOSE'});
     assert.strictEqual(enabled.KFX_UDS,true);
-    const probe=clicks.KFX_UDS();assert.strictEqual(probes,1);assert.strictEqual(enabled.KFX_START,false);
+    const probe=clicks.KFX_UDS();assert.strictEqual(probes,1);assert.strictEqual(enabled.KFX_START,false);assert.strictEqual(canStarts,2);assert.strictEqual(canStops,2);
     assert.strictEqual(enabled.KFX_UDS,false);assert.strictEqual(enabled.KFX_EXPORT,false);
     clicks.KFX_UDS();assert.strictEqual(probes,1);
     fields.statusCarSpeed2({speedVehicleCentreOfGravity:64});assert(!probeOpts.live());
@@ -67,6 +68,40 @@ async function testCaptureControls(){
     app.emit('shutdown');
     console.log('PASS stationary ECU probe UI, exclusive execution, movement and screen-close cancellation');
     console.log('PASS passenger capture and phone export independent of speed; USB remains stationary-only');
+}
+
+function testCanCapture(){
+    const entries={'can0':{type:280,operstate:'up'},'can1':{type:280,operstate:'down'},'vcan0':{type:280,operstate:'unknown'},'eth0':{type:1,operstate:'up'}};
+    const io={readdirSync(name){assert.strictEqual(name,'/sys/class/net');return Object.keys(entries).concat(['../escape','.', '..']);},readFileSync(name){const parts=name.split('/');return String(entries[parts[4]][parts[5]]);},accessSync(name){if(name!=='/usr/bin/candump')throw Error('missing');}};
+    const inv=inventory(io);
+    assert.deepStrictEqual(inv.can,['can0','vcan0']);assert.strictEqual(inv.tool,'/usr/bin/candump');assert.strictEqual(inv.interfaces.length,4);
+    assert.deepStrictEqual(parseLine('(1234.123456) can0 287#1122334455667788',inv.can),{iface:'can0',timestamp:'1234.123456',id:'287',data:'1122334455667788',fd:false,fdFlags:null});
+    assert.deepStrictEqual(parseLine('(1234.123456) vcan0 287##1aaBB',inv.can),{iface:'vcan0',timestamp:'1234.123456',id:'287',data:'AABB',fd:true,fdFlags:'1'});
+    for(const line of ['(1.0) can0 288#11','(1.0) can0 00000287#11','(1.0) can0 287#R','(1.0) can2 287#11','(1.0) can0 287#1','(1.0) can0 287#112233445566778899'])assert.strictEqual(parseLine(line,inv.can),null);
+    const meta=[],events=[];let t=1000,killed=0,launched=0;
+    const rec={active:true,meta:(kind,value)=>meta.push({kind,value}),event:(...args)=>events.push(args)};
+    function fakeSpawn(bin,args,opts){
+        launched++;assert.strictEqual(bin,inv.tool);assert.deepStrictEqual(args,['-L','-n',String(MAX_CAPTURED),'can0,'+FILTER,'vcan0,'+FILTER]);assert.strictEqual(opts.shell,false);
+        const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.kill=sig=>{assert.strictEqual(sig,'SIGTERM');killed++;};return child;
+    }
+    let child;const opts={inventory:()=>inv,now:()=>t,spawn:(...args)=>(child=fakeSpawn(...args))};
+    const capture=startCanCapture(rec,opts);
+    const line='(1.0) can0 287#1122\n';
+    child.stdout.emit('data',line.slice(0,8));child.stdout.emit('data',line.slice(8)+line+'(1.0) can0 288#2233\n');
+    assert.strictEqual(events.length,1);
+    assert.deepStrictEqual(events[0],['socketcan','0x287',{timestamp:'1.0',data:'1122',fd:false,fdFlags:null},true,'can0','candump']);
+    t+=PERIOD_MS;child.stdout.emit('data',line);assert.strictEqual(events.length,2);
+    capture.stop();capture.stop();assert.strictEqual(killed,1);
+    child.stdout.emit('data',line);assert.strictEqual(events.length,2);
+    assert.deepStrictEqual(meta.find(x=>x.kind==='can_summary').value,{reason:'manual_stop',seen:3,written:2,skipped:1});
+    events.length=0;const limit=startCanCapture(rec,opts);
+    for(let i=0;i<MAX_RECORDED+1;i++){t+=PERIOD_MS;child.stdout.emit('data',line);}
+    assert.strictEqual(events.length,MAX_RECORDED);assert.strictEqual(killed,2);limit.stop();
+    startCanCapture(rec,Object.assign({},opts,{inventory:()=>Object.assign({},inv,{can:[]})})).stop();
+    startCanCapture(rec,Object.assign({},opts,{inventory:()=>Object.assign({},inv,{tool:null})})).stop();
+    assert.strictEqual(launched,2);assert(meta.some(x=>x.kind==='can_status'&&x.value.state==='no_socketcan_interface'));assert(meta.some(x=>x.kind==='can_status'&&x.value.state==='candump_unavailable'));
+    assert.strictEqual(FILTER,'287:C00007FF');
+    console.log('PASS passive CAN inventory, exact standard frame filter, bounded sampling and process shutdown');
 }
 
 async function testDiagnostics(){
@@ -180,6 +215,7 @@ async function testUdsProbe(){
 }
 
 async function run(){
+    testCanCapture();
     await testCaptureControls();
     await testDiagnostics();
     await testUdsProbe();

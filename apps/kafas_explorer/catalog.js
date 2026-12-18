@@ -2,7 +2,7 @@
 const fs = require('fs');
 const { DATA } = require('./capture_plan');
 const CATALOG = '/etc/oap/someip/someip-interfaces.json';
-const MATCH = /traffic.?sign|road.?sign|speed.?limit|speed.?restriction|sign.?recogn|speed.?warning|speed.?info|verkehrszeichen|geschwindigkeits|ueberhol|überhol|overtak|no.?passing|right.?of.?way|vorfahrt|yield|stop.?sign|kafas|lane|spur|dass|driving.?assist|front.?vehicle|gap.?vehicle|object.?detect|functionalLibraryData|displaydata|\bsli\b|\btsa\b|\btsr\b/i;
+const MATCH = /traffic.?sign|road.?sign|speed.?limit|speed.?restriction|sign.?recogn|speed.?warning|speed.?info|verkehrszeichen|geschwindigkeits|ueberhol|überhol|overtak|no.?passing|right.?of.?way|vorfahrt|yield|stop.?sign|kafas|lane|spur|dass|driving.?assist|front.?vehicle|gap.?vehicle|object.?detect|functionalLibraryData|displaydata|cameraProxy|cameraPlayer|dasVideo|videoBuffer|calibrationInformationADFrontCameraMain|ArCamControl|DisplayEfficiencyTrainer|\bsli\b|\btsa\b|\btsr\b/i;
 
 function members(db, ref, seen, depth) {
     if (!ref || depth > 5 || seen.indexOf(ref) >= 0) return [];

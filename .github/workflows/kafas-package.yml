@@ -40,7 +40,7 @@ jobs:
           spec=json.load(open('apps/kafas_explorer/app.json'))
           with tarfile.open('dist/kafas_explorer@'+spec['version']+'.tgz') as t:
               entries={m.name.removeprefix('./'):m for m in t.getmembers()}
-              for name in ['package/package.json','package/manifest.json','package/javascript/app.js','package/javascript/catalog.js','package/javascript/recorder.js','package/javascript/uds_probe.js','package/javascript/kit/diag.js','package/javascript/export.js','package/javascript/export_screen.js','package/javascript/qr.js','package/rhmiData/variantGroups/Common/images/kafas_explorer_icon.png']:
+              for name in ['package/package.json','package/manifest.json','package/javascript/app.js','package/javascript/catalog.js','package/javascript/recorder.js','package/javascript/uds_probe.js','package/javascript/can_capture.js','package/javascript/kit/diag.js','package/javascript/export.js','package/javascript/export_screen.js','package/javascript/qr.js','package/rhmiData/variantGroups/Common/images/kafas_explorer_icon.png']:
                   assert name in entries,name
               assert not any('oap-sdk' in n.split('/') for n in entries)
               p=json.load(t.extractfile(entries['package/package.json']))

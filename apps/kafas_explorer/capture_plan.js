@@ -44,6 +44,31 @@ const PLAN = {
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
         "codingData": "r",
         "functionalLibraryData": "rs"
+    },
+    "de.bmw.infotainment.video.cameraproxy.CameraProxy": {
+        "cameraProxyState": "rs",
+        "streamInfo": "rs",
+        "targetBitrate": "rs"
+    },
+    "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
+        "cameraPlayerState": "rs"
+    },
+    "de.bmw.infotainment.video.dasvideo.DasVideo": {
+        "dasVideoState": "rs",
+        "watchdogState": "rs"
+    },
+    "de.bmw.infotainment.video.videobuffer.VideoBuffer": {
+        "currentConfiguration": "rs",
+        "currentStatus": "rs"
+    },
+    "de.bmw.infotainment.videoar.arcamcontrol.ArCamControl": {
+        "arcState": "rs"
+    },
+    "de.bmw.sensors.calibration.CalibrationInformationADFrontCameraMain": {
+        "calibrationFront": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.DisplayEfficiencyTrainer": {
+        "displayEfficiencyTrainerForesight": "rs"
     }
 };
 const DATA = Object.keys(PLAN).reduce((out, iface) => { out[iface] = Object.keys(PLAN[iface]); return out; }, {});

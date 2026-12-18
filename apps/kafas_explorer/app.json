@@ -1,8 +1,8 @@
 {
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
-  "description": "Read-only research: vehicle signs, assistance and single-shot KAFAS ECU diagnostics with encrypted export.",
-  "version": "0.1.8",
+  "description": "Read-only research: KAFAS ECU diagnostics, targeted signs and camera stream metadata, passive CAN capture when available, encrypted export.",
+  "version": "0.1.9",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -93,6 +93,45 @@
       "_broadcasts": [
         "sendTasuResponse"
       ]
+    },
+    "de.bmw.infotainment.video.cameraproxy.CameraProxy": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "cameraProxyState": "rs",
+      "streamInfo": "rs",
+      "targetBitrate": "rs"
+    },
+    "de.bmw.infotainment.video.cameraplayer.CameraPlayer": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "cameraPlayerState": "rs"
+    },
+    "de.bmw.infotainment.video.dasvideo.DasVideo": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "dasVideoState": "rs",
+      "watchdogState": "rs"
+    },
+    "de.bmw.infotainment.video.videobuffer.VideoBuffer": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "currentConfiguration": "rs",
+      "currentStatus": "rs"
+    },
+    "de.bmw.infotainment.videoar.arcamcontrol.ArCamControl": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "arcState": "rs"
+    },
+    "de.bmw.sensors.calibration.CalibrationInformationADFrontCameraMain": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "calibrationFront": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.DisplayEfficiencyTrainer": {
+      "_optional": "Research metadata only",
+      "_instances": "*",
+      "displayEfficiencyTrainerForesight": "rs"
     }
   },
   "screens": [

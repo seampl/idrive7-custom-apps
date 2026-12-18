@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.8
+# KAFAS Explorer 0.1.9
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -34,3 +34,13 @@ Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku: AES-256-GCM, 
 5. Jedna sekwencja po ręcznym naciśnięciu, najwyżej dziewięć pojedynczych fizycznych żądań 0x22. Ścisła lista DID i adresu, blokada innych usług UDS, bez ponawiania zajętego transportu, timeoutów oraz bez zmiany sesji. Wiadomości nie są wysyłane przy braku aktualnej prędkości 0 km/h, niewłaściwym stanie zapłonu lub po zamknięciu ekranu. Po przerwaniu zostaje poczekanie na już rozpoczęty odczyt; następne nie są wysyłane. Brak autostartu i trwałych zmian sterowników.
 
 Log ma captureMode=uds-probe oraz wpisy uds_start, uds_transport, uds_result (request, raw, status, długości, NRC, opcjonalne decoded), uds_cancel i uds_summary. Dekodowanie tylko przy zgodnej długości, z nieznanymi kodami oznaczonymi jako Unknown. Status SLI z D374 to konfiguracja funkcji, nie rozpoznany znak. Danych nie używamy jeszcze w Speed Limit.
+
+## Pasywne nagranie znaków i metadanych kamery (0.1.9)
+
+Po **Scan and start recording** log zawiera inwentarz dostępnych lokalnych interfejsów sieciowych (nazwa, typ, stan). Jeśli MGU już udostępnia aktywny interfejs SocketCAN i narzędzie candump, aplikacja uruchamia wyłącznie nasłuch standardowego identyfikatora 0x287 wskazanego przez opis komunikacji KAFAS–KOMBI w dostarczonym KOMBSP18.prg. Bez ustawiania interfejsu, zmiany jego stanu, wysyłania ramek ani nasłuchu pozostałych identyfikatorów. Surowe ramki nie są jeszcze dekodowane: maksymalnie jedna próbka na 200 ms na interfejs, do 1500 zapisanych ramek lub 30 000 odebranych, z ograniczeniem rozmiaru/czasu całej sesji. Log podaje też brak interfejsu/narzędzia, błędy uruchomienia i podsumowanie nasłuchu. Brak ramek na MGU nie oznacza braku komunikacji w samochodzie.
+
+Dodano opcjonalne odczyty statusu i konfiguracji usług CameraProxy, CameraPlayer, DasVideo, VideoBuffer, ArCamControl, CalibrationInformationADFrontCameraMain oraz DisplayEfficiencyTrainer. Nie uruchamiamy strumienia, nie zapisujemy obrazu i nie zakładamy, że usługi dotyczą KAFAS. Dostępność oraz rzeczywiste wartości muszą zostać sprawdzone na konkretnym MGU.
+
+KAFAS04.prg definiuje procedurę _GET_EYEQ_IMAGE (RID F023, UDS RoutineControl 31) z wyborem kamery. Wynik zawiera stan wykonania, nie obraz. Firmware zawiera definicje RAW12, obszaru 1280 × 960 i wewnętrznych ścieżek PGM; nie potwierdzono transportu obrazu do MGU. Procedura F023 nie jest wywoływana. Bez zmiany trybu, konfiguracji lub firmware KAFAS.
+
+Najpierw na postoju wykonaj i wyeksportuj osobny log **Read KAFAS ECU (parked)**. Następnie rozpocznij pasywne nagranie, wykonaj krótki przejazd z kilkoma znanymi znakami i wyeksportuj drugi log po zatrzymaniu. Pasażer może zapisać czas i treść znaku; kierowca nie obsługuje aplikacji podczas jazdy. Nie używamy testowych danych jako źródła prezentacji ograniczeń prędkości.
