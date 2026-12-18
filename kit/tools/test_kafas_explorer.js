@@ -2,7 +2,7 @@
 const assert=require('assert'),fs=require('fs'),os=require('os'),path=require('path'),crypto=require('crypto'),EventEmitter=require('events');
 const {scan}=require('../../apps/kafas_explorer/catalog');
 const {Recorder,MAX_MS,signature}=require('../../apps/kafas_explorer/recorder');
-const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/export');
+const {seal,attachmentId,upload,recordingInfo,readPayload,PART_LIMIT,MAX}=require('../../apps/kafas_explorer/export');
 const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
 const {Diagnostics,instancesFor,POLL_MS,RETRY_MS}=require('../../apps/kafas_explorer/diagnostics');
 const spec=require('../../apps/kafas_explorer/app.json');
@@ -17,10 +17,10 @@ async function testCaptureControls(){
     const source=fs.readFileSync(path.join(__dirname,'../../apps/kafas_explorer/main.js'),'utf8');
     const clicks={}, fields={}, enabled={};
     const app=new EventEmitter();
-    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec, probes=0, finishProbe, probeOpts, canStarts=0, canStops=0;
+    let visible, timer, starts=0, stops=0, scans=0, uploads=0, qrShows=0, cancels=0, finishUpload, rec, probes=0, finishProbe, probeOpts, canStarts=0, canStops=0, uploadedFile, qrLabel, currentInfo={mode:'Sensors',session:'0000000000000001',size:50}, prevInfo=null;
     class FakeRecorder {
-        constructor(){rec=this;this.file='recording.jsonl';this.active=false;this.count=0;this.skipped=0;}
-        start(catalog,requested,mode){assert(catalog||mode==='uds-probe');this.active=true;starts++;}
+        constructor(){rec=this;this.file='recording.jsonl';this.previous='previous.jsonl';this.active=false;this.count=0;this.skipped=0;}
+        start(catalog,requested,mode){assert(catalog||mode==='uds-probe');prevInfo=currentInfo;currentInfo={mode:mode==='uds-probe'?'ECU':'Sensors',session:'000000000000000'+(starts+2),size:50};this.active=true;starts++;}
         stop(){this.active=false;stops++;}
         event(){}
         meta(){}
@@ -28,7 +28,7 @@ async function testCaptureControls(){
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
     const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
-    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./uds_probe':{PLAN:UDS_PLAN,TARGET,runProbe(opts){probes++;probeOpts=opts;assert(opts.live());return new Promise(resolve=>{finishProbe=resolve;});}},'./can_capture':{startCanCapture(rec,opts){assert(opts.live());canStarts++;return {stop(){canStops++;}};}},'./kit/tls_dates':{}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{MAX,recordingInfo(file){return file==='recording.jsonl'?currentInfo:prevInfo;},upload(file,transport,onRequest){uploadedFile=file;uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url,description){assert.strictEqual(url,'url');qrLabel=description;qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./uds_probe':{PLAN:UDS_PLAN,TARGET,runProbe(opts){probes++;probeOpts=opts;assert(opts.live());return new Promise(resolve=>{finishProbe=resolve;});}},'./can_capture':{startCanCapture(rec,opts){assert(opts.live());canStarts++;return {stop(){canStops++;}};}},'./kit/tls_dates':{}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
     assert.strictEqual(enabled.KFX_START,true);
@@ -63,6 +63,9 @@ async function testCaptureControls(){
     fields.statusCarSpeed2({speedVehicleCentreOfGravity:0});assert(!probeOpts.live());
     finishProbe({reason:'cancelled',positive:1,planned:UDS_PLAN.length});await probe;
     assert.strictEqual(enabled.KFX_EXPORT,true);assert.strictEqual(enabled.KFX_UDS,true);
+    assert.strictEqual(enabled.KFX_EXPORT_PREV,true);assert.strictEqual(enabled.KFX_EXPORT_BOTH,true);
+    const both=clicks.KFX_EXPORT_BOTH();assert.deepStrictEqual(Array.from(uploadedFile),[rec.previous,rec.file]);assert.strictEqual(enabled.KFX_EXPORT_BOTH,false);finishUpload('url');await both;assert(qrLabel.indexOf('Sensors')>=0&&qrLabel.indexOf('ECU')>=0);
+    const previous=clicks.KFX_EXPORT_PREV();assert.strictEqual(uploadedFile,rec.previous);finishUpload('url');await previous;assert(qrLabel.indexOf('Sensors')===0);
     const probe2=clicks.KFX_UDS();assert.strictEqual(probes,2);
     visible('MAIN',false);assert(!probeOpts.live());finishProbe({reason:'cancelled',positive:0,planned:UDS_PLAN.length});await probe2;
     app.emit('shutdown');
@@ -251,12 +254,21 @@ async function run(){
     assert.strictEqual(attachmentId('https://ntfy.sh/file/Abc_123.bin'),'Abc_123.bin');assert.throws(()=>attachmentId('https://evil.example/file/a.bin'));
     let sent;
     const transport={request(options,cb){assert.strictEqual(options.hostname,'ntfy.sh');assert.strictEqual(options.method,'PUT');assert(options.path.indexOf('/bmw_kfx_')===0);const req=new EventEmitter();req.destroy=()=>{};req.end=body=>{sent=body;const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data',Buffer.from(JSON.stringify({attachment:{url:'https://ntfy.sh/file/Abc_123.bin'}})));res.emit('end');};return req;}};
-    const url=await upload(rec.previous,transport);assert(url.indexOf('https://seampl.github.io/idrive7-custom-apps/kafas.html#id=Abc_123.bin&k=')===0);
+    const url=await upload(rec.previous,transport);assert(/^https:\/\/seampl\.github\.io\/idrive7-custom-apps\/kafas\.html\?request=[a-f0-9]{16}#id=Abc_123\.bin&k=/.test(url));
     const exportKey=Buffer.from(url.split('&k=')[1],'hex');
     assert(require('zlib').gunzipSync(unseal(sent,exportKey)).equals(original));assert(sent.indexOf(Buffer.from('trafficSignSpeedLimit'))===-1);
+    assert.strictEqual(recordingInfo(rec.previous).mode,'Sensors');
+    assert.strictEqual(recordingInfo(file),null);
+    const latest=fs.readFileSync(rec.file);
+    const bundle=await upload([rec.previous,rec.file],transport);
+    assert.notStrictEqual(url.split('#')[0],bundle.split('#')[0]);
+    const combined=unseal(sent,Buffer.from(bundle.split('&k=')[1],'hex'));
+    assert(require('zlib').gunzipSync(combined).equals(Buffer.concat([original,latest])));
+    assert.throws(()=>readPayload([rec.previous,rec.previous]),/selection/);
     const large=crypto.randomBytes(4000000);fs.writeFileSync(file,large);
     const parts=[],progress=[];
     const multipart={request(options,cb){const req=new EventEmitter();req.destroy=()=>{};req.end=body=>{assert(body.length<=PART_LIMIT);parts.push(body);const res=new EventEmitter();res.statusCode=200;cb(res);res.emit('data',Buffer.from(JSON.stringify({attachment:{url:'https://ntfy.sh/file/Part'+parts.length+'.bin'}})));res.emit('end');};return req;}};
+    const tooBig=path.join(dir,'tooBig');fs.writeFileSync(tooBig,Buffer.alloc(300000));assert.throws(()=>readPayload([file,tooBig]),/exceed/);
     const multi=await upload(file,multipart,null,p=>progress.push(p));assert.strictEqual(parts.length,3);assert.strictEqual(progress.length,3);
     assert(multi.indexOf('Part1.bin%2CPart2.bin%2CPart3.bin')>=0);
     assert(unseal(Buffer.concat(parts),Buffer.from(multi.split('&k=')[1],'hex')).equals(large));

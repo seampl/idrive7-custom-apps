@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: KAFAS ECU diagnostics, targeted signs and camera stream metadata, passive CAN capture when available, encrypted export.",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -181,9 +181,29 @@
           "Scan signal catalog"
         ],
         [
+          "text",
+          "KFX_LATEST_LOG",
+          "Latest: none"
+        ],
+        [
           "button",
           "KFX_EXPORT",
-          "Export encrypted via ntfy"
+          "Export latest log (QR)"
+        ],
+        [
+          "text",
+          "KFX_PREVIOUS_LOG",
+          "Previous: none"
+        ],
+        [
+          "button",
+          "KFX_EXPORT_PREV",
+          "Export previous log (QR)"
+        ],
+        [
+          "button",
+          "KFX_EXPORT_BOTH",
+          "Export both logs (QR)"
         ],
         [
           "button",

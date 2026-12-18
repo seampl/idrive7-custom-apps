@@ -45,11 +45,37 @@ function sendPart(body, topic, name, transport, onRequest) {
         } catch (e) { finish(e); }
     });
 }
+function recordingInfo(file) {
+    try {
+        const st=fs.statSync(file);
+        if(!st.isFile()||st.size<1||st.size>MAX)return null;
+        const raw=fs.readFileSync(file), end=raw.indexOf(10);
+        if(end<0)return null;
+        const h=JSON.parse(raw.slice(0,end).toString('utf8'));
+        if(h.type!=='session'||h.format!=='kafas-jsonl-1'||typeof h.session!=='string'||!/^([a-f0-9]{16})$/.test(h.session))return null;
+        return {size:st.size,mode:h.captureMode==='uds-probe'?'ECU':'Sensors',session:h.session,utc:h.utc};
+    }catch(e){return null;}
+}
+function readPayload(file) {
+    const files=Array.isArray(file)?file:[file];
+    if(files.length<1||files.length>2||new Set(files).size!==files.length)throw Error('Invalid log selection');
+    const parts=[];
+    let size=0;
+    for(const f of files){
+        const st=fs.statSync(f);
+        if(!st.isFile()||st.size<1||st.size>MAX)throw Error('Invalid log size: '+st.size);
+        if(size+st.size>MAX)throw Error('Combined logs exceed 4 MiB; export separately');
+        const b=fs.readFileSync(f);
+        if(size+b.length>MAX)throw Error('Combined logs exceed 4 MiB; export separately');
+        parts.push(b);size+=b.length;
+        if(files.length>1&&b[b.length-1]!==10){parts.push(Buffer.from('\n'));size++;}
+    }
+    if(size>MAX)throw Error('Combined logs exceed 4 MiB; export separately');
+    return Buffer.concat(parts,size);
+}
 async function upload(file, transport, onRequest, onProgress) {
-    const st = fs.statSync(file);
-    if (!st.isFile() || st.size < 1 || st.size > MAX) throw Error('Invalid log size: ' + st.size);
     const key = crypto.randomBytes(32), iv = crypto.randomBytes(12);
-    const raw = fs.readFileSync(file);
+    const raw = readPayload(file);
     const zipped = zlib.gzipSync(raw, {level:6});
     const body = seal(zipped.length < raw.length ? zipped : raw, key, iv);
     const topic = 'bmw_kfx_' + crypto.randomBytes(20).toString('hex');
@@ -61,7 +87,7 @@ async function upload(file, transport, onRequest, onProgress) {
         if (ids.indexOf(id)>=0) throw Error('Duplicate attachment ID');
         ids.push(id);
     }
-    return PAGE + '#id=' + encodeURIComponent(ids.join(',')) + '&k=' + key.toString('hex');
+    return PAGE + '?request=' + crypto.randomBytes(8).toString('hex') + '#id=' + encodeURIComponent(ids.join(',')) + '&k=' + key.toString('hex');
 }
 function copyUsb(file) {
     if (!fs.statSync(file).isFile()) throw Error('No log');
@@ -86,4 +112,4 @@ function copyUsb(file) {
     }
     return false;
 }
-module.exports = { seal, attachmentId, upload, copyUsb, PART_LIMIT };
+module.exports = { seal, attachmentId, upload, copyUsb, recordingInfo, readPayload, PART_LIMIT, MAX };

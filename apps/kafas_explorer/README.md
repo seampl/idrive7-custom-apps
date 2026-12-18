@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.9
+# KAFAS Explorer 0.1.10
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -44,3 +44,8 @@ Dodano opcjonalne odczyty statusu i konfiguracji usług CameraProxy, CameraPlaye
 KAFAS04.prg definiuje procedurę _GET_EYEQ_IMAGE (RID F023, UDS RoutineControl 31) z wyborem kamery. Wynik zawiera stan wykonania, nie obraz. Firmware zawiera definicje RAW12, obszaru 1280 × 960 i wewnętrznych ścieżek PGM; nie potwierdzono transportu obrazu do MGU. Procedura F023 nie jest wywoływana. Bez zmiany trybu, konfiguracji lub firmware KAFAS.
 
 Najpierw na postoju wykonaj i wyeksportuj osobny log **Read KAFAS ECU (parked)**. Następnie rozpocznij pasywne nagranie, wykonaj krótki przejazd z kilkoma znanymi znakami i wyeksportuj drugi log po zatrzymaniu. Pasażer może zapisać czas i treść znaku; kierowca nie obsługuje aplikacji podczas jazdy. Nie używamy testowych danych jako źródła prezentacji ograniczeń prędkości.
+
+
+## Eksport 0.1.10
+
+Ekran główny pokazuje typ (ECU lub Sensors) i identyfikator najnowszego oraz poprzedniego logu. Wybierz eksport najnowszego, poprzedniego albo obu. Połączony JSONL zawiera dwa kompletne rekordy session i wszystkie ich wpisy w kolejności od starszej sesji; limit łączny wynosi 4 MiB. Jeśli przekroczy limit, można wyeksportować każdy osobno. Nagrania pozostają dwa, więc trzeci test zastępuje najstarszą sesję. Nie ma zmiany diagnostyki ani limitów nagrywania. Każdy QR ma odrębny adres strony (losowy parametr niebędący kluczem) i etykietę sesji; klucz nadal znajduje się wyłącznie w fragmencie URL. Zapobiega to otwarciu poprzedniej strony z odszyfrowanym logiem przez nawigację zmieniającą wyłącznie hash.

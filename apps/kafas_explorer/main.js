@@ -3,7 +3,7 @@ const fs = require('fs');
 const mgu = require('./kit/mgu');
 const { scan } = require('./catalog');
 const { Recorder } = require('./recorder');
-const { upload, copyUsb } = require('./export');
+const { upload, copyUsb, recordingInfo, MAX } = require('./export');
 const { screen } = require('./export_screen');
 const VEHICLE='de.bmw.infotainment.vehicle.Vehicle2', SPEED='statusCarSpeed2';
 const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleCondition';
@@ -19,19 +19,24 @@ mgu.run({
         let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
         let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false, diagnostics=null, canCapture=null;
         let probing=false, probeCancelled=false, probeResult=null;
+        let latestInfo=null, previousInfo=null;
+        const refreshLogs=()=>{latestInfo=recordingInfo(rec.file);previousInfo=recordingInfo(rec.previous);};
+        const label=info=>info?info.mode+' '+info.session.slice(-6):'none';
+        const bothAvailable=()=>!!(latestInfo&&previousInfo&&latestInfo.size+previousInfo.size<=MAX&&latestInfo.session!==previousInfo.session);
+        refreshLogs();
         const probeSafe=()=>{const age=Date.now()-speedAt;return !stopped&&mainVisible&&speed===0&&age>=0&&age<=5000&&[7,8,10].includes(condition);};
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
         const qr=screen(ctx);
         const shown={};
         const render=()=>{
             if(!mainVisible)return;
-            const rows={KFX_STATUS:rec.active&&!probing?'Recording - signs, camera and CAN':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned',KFX_UDS_STATUS:probeResult||('ECU probe: '+(probeSafe()?'ready':'stop and switch ignition on'))};
+            const rows={KFX_STATUS:rec.active&&!probing?'Recording - signs, camera and CAN':status,KFX_COUNT:'Samples: '+rec.count+' | skipped: '+rec.skipped,KFX_CANDIDATES:catalog?'Catalog: '+catalog.matches.length+' matches / '+catalog.inventory.length+' fields':'Catalog: not scanned',KFX_UDS_STATUS:probeResult||('ECU probe: '+(probeSafe()?'ready':'stop and switch ignition on')),KFX_LATEST_LOG:'Latest: '+label(latestInfo),KFX_PREVIOUS_LOG:'Previous: '+label(previousInfo)};
             Object.keys(rows).forEach(k=>{if(shown[k]!==rows[k]){shown[k]=rows[k];ui.text(k,rows[k]);}});
-            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active&&!probeCancelled,KFX_UDS:probeSafe()&&!rec.active&&!busy,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
+            const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active&&!probeCancelled,KFX_UDS:probeSafe()&&!rec.active&&!busy,KFX_EXPORT:!stopped&&!rec.active&&!busy&&!!latestInfo,KFX_EXPORT_PREV:!stopped&&!rec.active&&!busy&&!!previousInfo,KFX_EXPORT_BOTH:!stopped&&!rec.active&&!busy&&bothAvailable(),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
         const release=()=>{capturing=false;generation++;if(canCapture){canCapture.stop();canCapture=null;}if(diagnostics)diagnostics.stop();diagnostics=null;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
-        const end=reason=>{release();if(rec.active)rec.stop(reason);status='Stopped: '+reason;render();};
+        const end=reason=>{release();if(rec.active)rec.stop(reason);refreshLogs();status='Stopped: '+reason;render();};
         const readCatalog=()=>{try{catalog=scan();status='Catalog scanned';return true;}catch(e){status='Catalog unavailable';return false;}};
         const guard=()=>{if(!parked()){status='Stop the car first (live speed required)';render();return false;}return true;};
         const watch=async (iface,handlers,gen,gate,instance)=>{
@@ -64,7 +69,7 @@ mgu.run({
                     });
                 });
                 status='Recording';
-            }catch(e){release();if(rec.active)rec.stop('start error');status='Cannot start recording';}
+            }catch(e){release();if(rec.active)rec.stop('start error');refreshLogs();status='Cannot start recording';}
             render();
         };
         const cancelProbe=reason=>{
@@ -97,7 +102,7 @@ mgu.run({
                 rec.meta('uds_error',{error:why});
                 if(rec.active)rec.stop('probe error');
                 status='ECU probe failed: '+why;
-            }finally{probing=false;probeCancelled=false;busy=false;render();}
+            }finally{probing=false;probeCancelled=false;busy=false;refreshLogs();render();}
         };
         const speedHandler=v=>{
             lastSpeed=v;
@@ -122,20 +127,27 @@ mgu.run({
         ui.onClick('KFX_START',start);
         ui.onClick('KFX_UDS',startProbe);
         ui.onClick('KFX_STOP',()=>{if(probing)cancelProbe('manual stop');else if(rec.active)end('manual stop');});
-        ui.onClick('KFX_EXPORT',async()=>{
-            if(stopped||busy||rec.active||!fs.existsSync(rec.file))return;
-            busy=true;status='Encrypting and uploading selected recording';render();
+        const exportLogs=async selection=>{
+            if(stopped||busy||rec.active)return;
+            refreshLogs();
+            if(selection==='latest'&&!latestInfo||selection==='previous'&&!previousInfo||selection==='both'&&!bothAvailable()){status='Selected logs unavailable or too large';render();return;}
+            const files=selection==='both'?[rec.previous,rec.file]:selection==='previous'?rec.previous:rec.file;
+            const description=selection==='both'?label(previousInfo)+' + '+label(latestInfo):label(selection==='previous'?previousInfo:latestInfo);
+            busy=true;status='Exporting '+description;render();
             try{
-                const url=await upload(rec.file,require('./kit/tls_dates'),cancel=>{cancelUpload=cancel;},p=>{status='Uploading '+p.part+'/'+p.total+' ('+Math.ceil(p.bytes/1024)+' KiB)';render();});
+                const url=await upload(files,require('./kit/tls_dates'),cancel=>{cancelUpload=cancel;},p=>{status='Uploading '+p.part+'/'+p.total+' ('+Math.ceil(p.bytes/1024)+' KiB)';render();});
                 if(stopped)return;
-                status='Encrypted export ready';
-                await qr.show(url);
+                status='Export ready: '+description;
+                await qr.show(url,description);
             }catch(e){const why=String(e&&e.message||'Unknown error').replace(/https?:[^ ]+/g,'[url]').slice(0,100);status='Export: '+why;log.warn('KAFAS export: '+why);}
             finally{cancelUpload=null;busy=false;render();}
-        });
+        };
+        ui.onClick('KFX_EXPORT',()=>exportLogs('latest'));
+        ui.onClick('KFX_EXPORT_PREV',()=>exportLogs('previous'));
+        ui.onClick('KFX_EXPORT_BOTH',()=>exportLogs('both'));
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
         const timer=setInterval(()=>{
-            rec.tick();if(probing&&!probeSafe())cancelProbe('live stationary gate lost');if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
+            rec.tick();if(probing&&!probeSafe())cancelProbe('live stationary gate lost');if(capturing&&!rec.active){release();refreshLogs();status='Stopped: '+rec.reason;}
             if(diagnostics)diagnostics.tick();
             render();
         },1000);
