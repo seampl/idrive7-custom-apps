@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const { DATA } = require('./capture_plan');
 const CATALOG = '/etc/oap/someip/someip-interfaces.json';
 const MATCH = /traffic.?sign|road.?sign|speed.?limit|speed.?restriction|sign.?recogn|speed.?warning|speed.?info|verkehrszeichen|geschwindigkeits|ueberhol|überhol|overtak|no.?passing|right.?of.?way|vorfahrt|yield|stop.?sign|kafas|lane|spur|dass|driving.?assist|front.?vehicle|gap.?vehicle|object.?detect|functionalLibraryData|displaydata|\bsli\b|\btsa\b|\btsr\b/i;
 
@@ -37,6 +38,10 @@ function scan(file) {
             }
         });
     });
-    return { path: file || CATALOG, inventory, matches };
+    const instances = db.instanceIDs && typeof db.instanceIDs === 'object' ? {} : null;
+    if (instances) Object.keys(DATA).forEach(iface => {
+        instances[iface] = Object.keys(db.instanceIDs[iface] || {}).sort();
+    });
+    return { path: file || CATALOG, inventory, matches, instances };
 }
 module.exports = { scan, members, MATCH, CATALOG };

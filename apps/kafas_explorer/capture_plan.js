@@ -10,7 +10,16 @@ const PLAN = {
         "statusRoadSignConfigStatus": "rs",
         "statusSLITextMessage": "rs",
         "statusNPITextMessage": "rs",
-        "displayForesight2": "rs"
+        "displayForesight2": "rs",
+        "statusIDriveFAS": "rs",
+        "statusIDriveFASExtended": "rs"
+    },
+    "de.bmw.dass.settingsdriverassistancefunctions.SettingsDriverAssistanceFunctions": {
+        "displayStatusSpeedLimitAssist": "s",
+        "displayStatusSpeedLimitAssistForesight": "s",
+        "displayStatusSpeedLimitAssistMode": "s",
+        "settingSpeedLimitAssist": "s",
+        "settingSpeedLimitInfoPresentation": "s"
     },
     "de.bmw.infotainment.displaydata.DisplayDataServer2": {
         "functionalLibraryData": "rs"

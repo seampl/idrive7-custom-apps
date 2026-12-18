@@ -2,7 +2,7 @@
   "id": "kafas_explorer",
   "title": "KAFAS Explorer",
   "description": "Read-only research: targeted traffic sign, no-passing, foresight, lane and front vehicle signals. Manual recording and encrypted export.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "vendor": "BMW Apps PL",
   "loggingId": "OAKF",
   "iconGlyph": "KF",
@@ -28,12 +28,14 @@
     },
     "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
       "_optional": "Vehicle-specific research signals",
-      "functionalLibraryData": "rs"
+      "functionalLibraryData": "rs",
+      "_instances": "*"
     },
     "de.bmw.dass.driverassistanceapplications.TrafficSignDisplayControl": {
       "_optional": "Vehicle-specific research signals",
       "displaySpeedLimitAndNoPassingRestriction": "s",
-      "displayForesight": "s"
+      "displayForesight": "s",
+      "_instances": "*"
     },
     "de.bmw.infotainment.fasus.FASuS": {
       "_optional": "Vehicle-specific research signals",
@@ -42,23 +44,39 @@
       "statusRoadSignConfigStatus": "rs",
       "statusSLITextMessage": "rs",
       "statusNPITextMessage": "rs",
-      "displayForesight2": "rs"
+      "displayForesight2": "rs",
+      "statusIDriveFAS": "rs",
+      "statusIDriveFASExtended": "rs",
+      "_instances": "*"
     },
     "de.bmw.infotainment.displaydata.DisplayDataServer2": {
       "_optional": "Vehicle-specific research signals",
-      "functionalLibraryData": "rs"
+      "functionalLibraryData": "rs",
+      "_instances": "*"
     },
     "de.bmw.dass.DisplayForesight": {
       "_optional": "Vehicle-specific research signals",
-      "displayForesight": "s"
+      "displayForesight": "s",
+      "_instances": "*"
     },
     "de.bmw.dass.StatusDriverAssistanceFunctions": {
       "_optional": "Vehicle-specific research signals",
-      "statusForesight": "s"
+      "statusForesight": "s",
+      "_instances": "*"
     },
     "de.bmw.dass.driverassistanceapplications.DisplayDriverAssistanceLateralCoordinated": {
       "_optional": "Vehicle-specific research signals",
-      "displayLaneMarkings": "s"
+      "displayLaneMarkings": "s",
+      "_instances": "*"
+    },
+    "de.bmw.dass.settingsdriverassistancefunctions.SettingsDriverAssistanceFunctions": {
+      "_optional": "Vehicle-specific research signals",
+      "displayStatusSpeedLimitAssist": "s",
+      "displayStatusSpeedLimitAssistForesight": "s",
+      "displayStatusSpeedLimitAssistMode": "s",
+      "settingSpeedLimitAssist": "s",
+      "settingSpeedLimitInfoPresentation": "s",
+      "_instances": "*"
     }
   },
   "screens": [

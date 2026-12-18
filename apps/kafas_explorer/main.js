@@ -8,13 +8,14 @@ const { screen } = require('./export_screen');
 const VEHICLE='de.bmw.infotainment.vehicle.Vehicle2', SPEED='statusCarSpeed2';
 const CONDITION='de.bmw.infrastructure.VehicleCondition', STATE='VehicleCondition';
 const { DATA } = require('./capture_plan');
+const { Diagnostics, instancesFor } = require('./diagnostics');
 const conditionNumber = v => typeof v === 'number' ? v : ({ PARKEN_BN_NIO:1, PARKEN_BN_IO:2, STANDFUNKTIONEN_KUNDE_NICHT_IM_FZG:3, WOHNEN:5, PRUEFEN_ANALYSE_DIAGNOSE:7, FAHRBEREITSCHAFT_HERSTELLEN:8, FAHREN:10, FAHRBEREITSCHAFT_BEENDEN:12 })[v];
 mgu.run({
     async start(ctx) {
         const { ui, log, app, signals } = ctx;
         const rec = new Recorder(ctx.dataDir);
         let catalog=null, speed=null, speedAt=0, condition=null, status=fs.existsSync(rec.file)?'Last recording available':'Ready', mainVisible=false, busy=false, cancelUpload=null;
-        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false;
+        let generation=0, subscriptions=[], gates=[], stopped=false, lastSpeed=null,lastState=null, capturing=false, diagnostics=null;
         const parked=()=> !stopped && speed!==null && speed<=1 && (Date.now()-speedAt<=15000 || condition===5 || condition===7 || (condition>=1&&condition<=3));
         const qr=screen(ctx);
         const shown={};
@@ -25,32 +26,37 @@ mgu.run({
             const enabled={KFX_SCAN:!stopped&&!rec.active&&!busy,KFX_START:!stopped&&!rec.active&&!busy,KFX_STOP:rec.active,KFX_EXPORT:!stopped&&!rec.active&&!busy&&fs.existsSync(rec.file),KFX_USB:parked()&&!rec.active&&!busy&&fs.existsSync(rec.file)};
             Object.keys(enabled).forEach(k=>{const key=k+':enabled';if(shown[key]!==enabled[k]){shown[key]=enabled[k];ui.enabled(k,enabled[k]);}});
         };
-        const release=()=>{capturing=false;generation++;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
+        const release=()=>{capturing=false;generation++;if(diagnostics)diagnostics.stop();diagnostics=null;const old=subscriptions;subscriptions=[];old.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));};
         const end=reason=>{if(rec.active)rec.stop(reason);release();status='Stopped: '+reason;render();};
         const readCatalog=()=>{try{catalog=scan();status='Catalog scanned';return true;}catch(e){status='Catalog unavailable';return false;}};
         const guard=()=>{if(!parked()){status='Stop the car first (live speed required)';render();return false;}return true;};
-        const watch=async (iface,handlers,gen,gate)=>{
+        const watch=async (iface,handlers,gen,gate,instance)=>{
+            instance=instance||'1';
             try {
-                const sub=await signals.watch(iface,'1',handlers,log,iface===VEHICLE?{pollMs:2000}:undefined);
+                const sub=await signals.watch(iface,instance,handlers,log,iface===VEHICLE?{pollMs:2000}:undefined);
                 if(stopped||(!gate&&(gen!==generation||!rec.active))){await sub.shutdown();return;}
                 (gate?gates:subscriptions).push(sub);
-                if(!gate)rec.meta('subscription',{iface,available:!!sub.available,error:sub.error?String(sub.error).slice(0,200):null});
-            }catch(e){if(!gate&&gen===generation)rec.meta('subscription',{iface,available:false,error:'Unavailable'});}
+                if(!gate&&diagnostics)diagnostics.add(iface,instance,sub);
+            }catch(e){if(!gate&&gen===generation)rec.meta('subscription',{iface,instance,available:false,error:String(e&&e.message||e).slice(0,200)});}
         };
         const start=()=>{
             if(stopped||busy||rec.active)return;
             if(!catalog)readCatalog();
             try {
-                const requested=Object.keys(DATA).map(iface=>({iface,fields:DATA[iface]}));
+                const requested=Object.keys(DATA).map(iface=>({iface,fields:DATA[iface],instances:instancesFor(catalog,iface)}));
                 rec.start(catalog,requested);
                 if(lastSpeed!==null)rec.event(VEHICLE,SPEED,lastSpeed,true);
                 if(lastState!==null)rec.event(CONDITION,STATE,lastState,true);
                 capturing=true;
                 const gen=++generation;
-                Object.keys(DATA).forEach(iface=>{
-                    const handlers={};
-                    DATA[iface].forEach(field=>{handlers[field]=v=>{if(gen===generation&&rec.active)rec.event(iface,field,v);};});
-                    watch(iface,handlers,gen,false);
+                diagnostics=new Diagnostics(rec,signals);
+                requested.forEach(({iface,fields,instances})=>{
+                    if(!instances.length)rec.meta('subscription',{iface,available:false,error:'No catalog instance'});
+                    instances.forEach(instance=>{
+                        const handlers={};
+                        fields.forEach(field=>{handlers[field]=v=>{if(gen===generation&&rec.active)rec.event(iface,field,v,false,instance);};});
+                        watch(iface,handlers,gen,false,instance);
+                    });
                 });
                 status='Recording';
             }catch(e){status='Cannot start recording';}
@@ -89,6 +95,7 @@ mgu.run({
         ui.onClick('KFX_USB',()=>{if(!guard()||busy||rec.active||!fs.existsSync(rec.file))return;try{status=copyUsb(rec.file)?'Copied JSONL to USB':'No writable USB found';}catch(e){status='USB export failed';}render();});
         const timer=setInterval(()=>{
             rec.tick();if(capturing&&!rec.active){release();status='Stopped: '+rec.reason;}
+            if(diagnostics)diagnostics.tick();
             render();
         },1000);
         app.on('shutdown',()=>{stopped=true;clearInterval(timer);if(rec.active)rec.stop('app shutdown');release();gates.forEach(s=>Promise.resolve(s.shutdown()).catch(()=>{}));if(cancelUpload)cancelUpload();qr.close();});

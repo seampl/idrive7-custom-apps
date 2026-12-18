@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_MS = 30 * 60 * 1000;
 const MAX_ROW = 65536;
+const END_RESERVE = 16384;
 const HEARTBEAT = 10000;
 const FAST_PERIOD = 1000;
 const TRANSPORT = /^(crc|alive(?:counter)?|counter|dataid|length)/i;
@@ -42,9 +43,9 @@ class Recorder {
     }
     start(catalog, requested) {
         if (this.active) return false;
-        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.5', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, captureMode: 'change-or-heartbeat', fastPeriodMs: FAST_PERIOD, heartbeatMs: HEARTBEAT, durationLimitMs: MAX_MS };
+        const head = { type: 'session', format: 'kafas-jsonl-1', appVersion: '0.1.6', session: crypto.randomBytes(8).toString('hex'), utc: new Date(this.now()).toISOString(), requested, catalog, captureMode: 'change-or-heartbeat', fastPeriodMs: FAST_PERIOD, heartbeatMs: HEARTBEAT, durationLimitMs: MAX_MS };
         const line = JSON.stringify(head) + '\n';
-        if (Buffer.byteLength(line) > this.cap - 4096) throw Error('Catalog too large for export');
+        if (Buffer.byteLength(line) > this.cap - Math.min(END_RESERVE, Math.floor(this.cap / 4))) throw Error('Catalog too large for export');
         if (fs.existsSync(this.file)) fs.renameSync(this.file, this.previous);
         this.fd = fs.openSync(this.file, 'w', 0o600);
         this.active = true; this.started = this.now(); this.bytes = 0; this.count = 0; this.skipped = 0; this.last = Object.create(null); this.stats = Object.create(null);
@@ -52,9 +53,9 @@ class Recorder {
         return true;
     }
     write(line) { fs.writeSync(this.fd, line, null, 'utf8'); this.bytes += Buffer.byteLength(line); }
-    event(iface, field, value, force) {
+    event(iface, field, value, force, instance, source) {
         if (!this.active) return;
-        const now = this.now(), key = iface + '.' + field;
+        const now = this.now(), key = iface + '.' + field + (instance && instance !== '1' ? '@' + instance : '');
         if (now - this.started >= MAX_MS) { this.stop('time limit'); return; }
         const stats = this.stats[key] || (this.stats[key] = {received:0,written:0,skipped:0});
         stats.received++;
@@ -63,18 +64,18 @@ class Recorder {
         const last = this.last[key];
         if (!force && last && (now-last.t < HEARTBEAT && sig===last.sig || fast(field) && now-last.t<FAST_PERIOD)) { this.skipped++; stats.skipped++; return; }
         let line;
-        try { line = JSON.stringify({ type: 'signal', utc: new Date(now).toISOString(), ms: now - this.started, iface, field, value }) + '\n'; }
+        try { line = JSON.stringify({ type: 'signal', utc: new Date(now).toISOString(), ms: now - this.started, iface, field, instance, source, value }) + '\n'; }
         catch (e) { this.skipped++; stats.skipped++; return; }
         const size = Buffer.byteLength(line);
         if (size > MAX_ROW) { this.skipped++; stats.skipped++; return; }
-        if (this.bytes + size > this.cap - 4096) { this.stop('size limit'); return; }
+        if (this.bytes + size > this.cap - Math.min(END_RESERVE, Math.floor(this.cap / 4))) { this.stop('size limit'); return; }
         this.last[key] = {t:now,sig};
         try { this.write(line); this.count++; stats.written++; } catch (e) { this.stop('write error'); }
     }
     meta(kind, value) {
         if (!this.active) return;
         const line = JSON.stringify({ type: kind, utc: new Date(this.now()).toISOString(), ms: this.now() - this.started, value }) + '\n';
-        if (Buffer.byteLength(line) + this.bytes > this.cap - 4096) { this.stop('size limit'); return; }
+        if (Buffer.byteLength(line) + this.bytes > this.cap - Math.min(END_RESERVE, Math.floor(this.cap / 4))) { this.stop('size limit'); return; }
         try { this.write(line); } catch (e) { this.stop('write error'); }
     }
     tick() { if (this.active && this.now() - this.started >= MAX_MS) this.stop('time limit'); }

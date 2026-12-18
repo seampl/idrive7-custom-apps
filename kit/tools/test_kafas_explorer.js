@@ -4,6 +4,7 @@ const {scan}=require('../../apps/kafas_explorer/catalog');
 const {Recorder,MAX_MS,signature}=require('../../apps/kafas_explorer/recorder');
 const {seal,attachmentId,upload,PART_LIMIT}=require('../../apps/kafas_explorer/export');
 const {PLAN,DATA}=require('../../apps/kafas_explorer/capture_plan');
+const {Diagnostics,instancesFor,POLL_MS}=require('../../apps/kafas_explorer/diagnostics');
 const spec=require('../../apps/kafas_explorer/app.json');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'kfx-test-'));
 const clean=()=>fs.readdirSync(dir).forEach(n=>fs.unlinkSync(path.join(dir,n)));
@@ -24,7 +25,7 @@ async function testCaptureControls(){
     }
     const ui={text(){},enabled(k,v){enabled[k]=v;},onVisible(fn){visible=fn;},onClick(k,fn){clicks[k]=fn;}};
     const ctx={ui,app,log:{warn(){}},dataDir:dir,signals:{watch(iface,instance,handlers){Object.assign(fields,handlers);return Promise.resolve({available:true,shutdown(){}});}}};
-    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./kit/tls_dates':{}};
+    const mocks={'fs':{existsSync:()=>true},'./kit/mgu':{run(impl){return impl.start(ctx);}},'./catalog':{scan(){scans++;return {matches:[],inventory:[]};}},'./recorder':{Recorder:FakeRecorder},'./export':{upload(file,transport,onRequest){uploads++;onRequest(()=>{cancels++;});return new Promise(resolve=>{finishUpload=resolve;});},copyUsb(){throw Error('USB must be blocked');}},'./export_screen':{screen(){return {close(){},show(url){assert.strictEqual(url,'url');qrShows++;}};}},'./capture_plan':{DATA},'./diagnostics':{Diagnostics,instancesFor},'./kit/tls_dates':{}};
     vm.runInNewContext(source,{require:k=>{assert(mocks[k],k);return mocks[k];},setInterval:fn=>{timer=fn;return 1;},clearInterval(){},Date,Promise,console});
     visible('MAIN',true);
     assert.strictEqual(enabled.KFX_START,true);
@@ -50,11 +51,43 @@ async function testCaptureControls(){
     console.log('PASS passenger capture and phone export independent of speed; USB remains stationary-only');
 }
 
+async function testDiagnostics(){
+    const iface='de.bmw.infotainment.fasus.FASuS', field='statusNextSpeedLimitRecognition';
+    assert.deepStrictEqual(instancesFor(null,iface),['1']);
+    assert.deepStrictEqual(instancesFor({instances:{}},iface),[]);
+    assert.deepStrictEqual(instancesFor({instances:{[iface]:['X','3','1','2']}},iface),['1','2','3']);
+    assert.deepStrictEqual(instancesFor({instances:{}},'de.bmw.dass.GapVehicleAhead'),['1']);
+    let now=1000, fail=false, calls=0, finish;
+    const meta=[], events=[];
+    const rec={active:true,meta:(kind,value)=>meta.push({kind,value}),event:(...args)=>events.push(args)};
+    const diagnostics=new Diagnostics(rec,{loadConfig:()=>({fields:{[field]:{getter:{id:1},notifier:{id:2}}}})},()=>now);
+    const sub={available:false,proxy:{getValue(f,timeout){assert.strictEqual(f,field);assert.strictEqual(timeout,3000);calls++;return fail?Promise.reject(Error('getter failed')):Promise.resolve({nextClassLimitSpeed:50});}}};
+    diagnostics.add(iface,'Main_Instance',sub);
+    assert.strictEqual(meta[0].value.fields[field].getter,true);
+    assert.strictEqual(meta[0].value.fields.statusRoadSignConfigStatus.present,false);
+    await diagnostics.tick();assert.strictEqual(calls,0);
+    sub.available=true;
+    await diagnostics.tick();assert.strictEqual(calls,1);
+    assert(meta.some(x=>x.kind==='availability'&&x.value.available));
+    assert(meta.some(x=>x.kind==='get_result'&&x.value.ok));
+    assert.deepStrictEqual(events[0],[iface,field,{nextClassLimitSpeed:50},true,'Main_Instance','get']);
+    now+=POLL_MS-1;await diagnostics.tick();assert.strictEqual(calls,1);
+    now++;fail=true;await diagnostics.tick();assert.strictEqual(calls,2);
+    assert(meta.some(x=>x.kind==='get_result'&&!x.value.ok&&x.value.error==='getter failed'));
+    now+=POLL_MS;sub.proxy.getValue=()=>new Promise(resolve=>{finish=resolve;});
+    const pending=diagnostics.tick();await Promise.resolve();assert(finish);
+    const metaCount=meta.length;
+    diagnostics.stop();finish(99);await pending;
+    assert.strictEqual(meta.length,metaCount);assert.strictEqual(events.length,1);
+    console.log('PASS catalog instances, late availability, bounded read-only GETs, errors and cancellation');
+}
+
 async function run(){
     await testCaptureControls();
-    const sample={interfaces:{'de.bmw.Test':{fields:{status:{dataRef:'outer',getter:{id:1},notifier:{}},unrelated:{dataRef:'plain',getter:{id:2}}}},'de.bmw.dass.GapVehicleAhead':{fields:{data:{dataRef:'plain',notifier:{}}}},'other.Service':{fields:{speedLimit:{notifier:{}}}}},datatypes:{outer:{type:'struct',members:[{name:'item',dataRef:'nested'}]},nested:{type:'struct',members:[{name:'trafficSignSpeedLimit',dataRef:'plain'}]},plain:{type:'uint'}}};
+    await testDiagnostics();
+    const sample={instanceIDs:{'de.bmw.infotainment.fasus.FASuS':{'Main_Instance':16,'1':1}},interfaces:{'de.bmw.Test':{fields:{status:{dataRef:'outer',getter:{id:1},notifier:{}},unrelated:{dataRef:'plain',getter:{id:2}}}},'de.bmw.dass.GapVehicleAhead':{fields:{data:{dataRef:'plain',notifier:{}}}},'other.Service':{fields:{speedLimit:{notifier:{}}}}},datatypes:{outer:{type:'struct',members:[{name:'item',dataRef:'nested'}]},nested:{type:'struct',members:[{name:'trafficSignSpeedLimit',dataRef:'plain'}]},plain:{type:'uint'}}};
     const file=path.join(dir,'catalog.json');fs.writeFileSync(file,JSON.stringify(sample));
-    const cat=scan(file);assert.strictEqual(cat.inventory.length,3);assert.strictEqual(cat.matches.length,2);
+    const cat=scan(file);assert.strictEqual(cat.inventory.length,3);assert.strictEqual(cat.matches.length,2);assert.deepStrictEqual(cat.instances['de.bmw.infotainment.fasus.FASuS'],['1','Main_Instance']);
     assert(cat.matches.some(m=>m.members.includes('item.trafficSignSpeedLimit')));
     let now=100000;
     const rec=new Recorder(dir,{now:()=>now,cap:10000});
@@ -98,6 +131,14 @@ async function run(){
     assert(/^[A-Z0-9]{4}$/.test(spec.loggingId), 'Invalid BMW loggingId');
     assert.strictEqual(spec.loggingId,'OAKF');
     assert.strictEqual(rows[0].appVersion,spec.version);
+    assert(rec.start(cat,[]));
+    rec.event('x','field',{value:1},false,'1');
+    rec.event('x','field',{value:1},false,'Main_Instance');
+    rec.stop('test');
+    const instanceRows=fs.readFileSync(rec.file,'utf8').trim().split('\n').map(JSON.parse);
+    assert.strictEqual(instanceRows[1].instance,'1');
+    assert.strictEqual(instanceRows[2].instance,'Main_Instance');
+    assert(instanceRows[3].fields['x.field@Main_Instance']);
     console.log('PASS KAFAS nested signal inventory, bounded JSONL, private encryption and upload response');
 }
 run().then(()=>{clean();fs.rmdirSync(dir);},e=>{clean();fs.rmdirSync(dir);console.error(e);process.exitCode=1;});

@@ -1,4 +1,4 @@
-# KAFAS Explorer 0.1.5
+# KAFAS Explorer 0.1.6
 
 Aplikacja eksperymentalna, oddzielna od Cockpit+, Speed Limit i Cluster Info. Nie koduje sterowników, nie wysyła poleceń sterujących pojazdem i nie uruchamia się automatycznie.
 
@@ -19,3 +19,5 @@ Eksport sieciowy odbywa się wyłącznie po kliknięciu przycisku: AES-256-GCM, 
 0.1.4: Scan and start recording automatycznie skanuje katalog, jeśli nie jest jeszcze dostępny, i rozpoczyna pasywną rejestrację. Usunięto własną blokadę prędkości dla Scan i Start; Stop pozostaje dostępny podczas nagrywania. Obsługa przez pasażera lub przed ruszeniem. W wersji 0.1.4 eksport QR/USB był jeszcze ograniczony do postoju. Bez zmian limitów, subskrypcji i formatu danych.
 
 0.1.5: eksport ntfy i ekran QR dostępne dla pasażera również podczas jazdy. Bez anulowania wysyłania przy zmianie prędkości. Eksport USB pozostaje na postoju. Fabryczne ograniczenia HMI bez zmian.
+
+0.1.6: katalog zapisuje dostępne nazwy instancji usług; dla opcjonalnych usług znaków i asysty rejestrator próbuje maksymalnie trzy instancje z katalogu (najpierw 1, jeżeli istnieje). Dodatkowo rejestruje faktyczną dostępność providerów, pola obecne w zainstalowanej konfiguracji SOME/IP oraz wynik odczytu GET. Odczyty tylko dla zadeklarowanych pól z getterem, pojedynczo, najczęściej co 20 s dla danego pola; wyłącznie w trakcie nagrania. Dodano statusy konfiguracji FAS/SLI. Brak zmian w obsłudze i eksporcie telefonu, brak zapisu do ECU.
