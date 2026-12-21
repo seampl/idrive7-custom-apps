@@ -326,6 +326,14 @@ def manifest_for(spec):
     return {'proxies': proxies, 'services': PLATFORM_SERVICES}
 
 
+def portable_manifest(manifest, app_id):
+    if app_id == 'speed_limit':
+        attrs = manifest['proxies']['de.bmw.infrastructure.VehicleInformation']['attributes']
+        for field in ('statusGearboxDrive', 'DataPowerTrain2'):
+            attrs[field] = 's'
+    return manifest
+
+
 UNIT_CATALOG = '/etc/oap/someip/someip-interfaces.json'
 
 
@@ -467,7 +475,7 @@ def build_start_widget(spec, app_id, icon_src, out):
     return {'component': comp, 'layout': ui['containers']['500']['components'][str(WIDGET_COMPONENT_ID)]['cells']['Widget']['value']}
 
 
-def build(app_id, language='en'):
+def build(app_id, language='en', portable=False):
     spec = json.load(open(os.path.join(APPS, app_id, 'app.json'), encoding='utf-8'))
     spec = localize_spec(spec, language)
     spec.setdefault('id', app_id)
@@ -480,6 +488,8 @@ def build(app_id, language='en'):
     os.makedirs(os.path.join(src, 'node_modules', 'oap-sdk'))
 
     manifest = manifest_for(json.loads(json.dumps(spec)))
+    if portable:
+        manifest = portable_manifest(manifest, app_id)
     # built on the head unit (MGU Store): leave out what this firmware's catalog lacks
     manifest, unit_missing = fit_to_unit(manifest, list(manifest['proxies'].keys()))
     for k, why in sorted(unit_missing.items()):
@@ -695,11 +705,12 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--language', choices=languages(), default='en')
+    parser.add_argument('--portable', action='store_true', help='Use subscription-only selector fields in prebuilt Speed Limit packages')
     parser.add_argument('apps', nargs='*')
     args = parser.parse_args()
     ids = args.apps or sorted(d for d in os.listdir(APPS) if os.path.exists(os.path.join(APPS, d, 'app.json')))
     for i in ids:
-        build(i, args.language)
+        build(i, args.language, portable=args.portable)
 
 
 if __name__ == '__main__':

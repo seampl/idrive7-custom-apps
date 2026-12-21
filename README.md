@@ -6,7 +6,7 @@ Four apps for BMW iDrive 7 head units (MGU), installed through the [MGU Store](h
 | :--- | :---: | :---: | :--- |
 | [Spotify](#spotify) | 2.0.0 | Yes | Nothing |
 | [M-Copilot](#m-copilot) | 2.0.0 | Yes | Driving signals, service list, fault memory (read-only) |
-| [Speed Limit PL](#speed-limit) | 1.0.46 | Yes | Position, speed and power state; manual parked audio tests |
+| [Speed Limit PL](#speed-limit) | 1.0.47 | Yes | Position, speed and power state; manual parked audio tests |
 | [MGU Audio Test](#mgu-audio-test) | 0.1.0 | No | Speed, selector and audio routes |
 
 ## Install
@@ -63,6 +63,8 @@ The screenshots are from the browser emulator with its sample B58.
 ## Speed Limit
 
 [Polska offline i ostrzeżenia OPP](kit/tools/poland/README.md)
+
+1.0.47: prebuilt packages use subscriptions for selector fields on older ID7 units. On-unit builds retain firmware-specific fitting. Manual audio testing still requires confirmed Park and speed; unavailable selector data keeps that test disabled.
 
 ![Speed Limit](docs/screenshots/speed_limit.png)
 

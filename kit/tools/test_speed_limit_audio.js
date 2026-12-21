@@ -28,7 +28,7 @@ assert.strictEqual(clip('mp3').length,4128);
 assert.strictEqual(wav().toString('ascii',0,4),'RIFF');
 assert.strictEqual(wav().readUInt32LE(24),44100);
 let now=1000;const g=new ParkState(()=>now);g.speedSub={available:true};g.gearSub={available:true};
-assert(!g.parked());g.setSpeed({speedVehicleCentreOfGravity:0});g.setGear({statusActualStageDrive:1});assert(g.parked());
+assert(!g.parked());g.setSpeed({speedVehicleCentreOfGravity:0});assert(!g.parked());g.setGear({statusActualStageDrive:1});assert(g.parked());
 g.setSelection({statusGearSelectionDrive:4});assert(!g.parked());g.setSelection({statusGearSelectionDrive:3});assert(g.parked());
 now+=6000;assert(!g.parked());
 function fake(occupied,variant){

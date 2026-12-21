@@ -2,7 +2,7 @@
   "id": "speed_limit",
   "title": "Speed Limit PL",
   "description": "Polska offline OSM + OPP, TomTom, Lufop, Zuzanna PL. Alsace, Franche-Comte, Western Switzerland, Northern French Alps.",
-  "version": "1.0.46",
+  "version": "1.0.47",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
