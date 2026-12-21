@@ -48,9 +48,12 @@ jobs:
           rm -f apps/speed_limit/georgia.pack
           node kit/tools/test_speed_limit_trip.js apps/speed_limit
           node kit/tools/test_lufop_pack.js
+          cat apps/speed_limit/poland.pack.part{0,1} > apps/speed_limit/poland.pack
+          node kit/tools/poland/verify.js apps/speed_limit
+          rm apps/speed_limit/poland.pack
           test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
           test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north|lufop-cameras)\.pack$' | wc -l)" -eq 0
-          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+          test "$(git ls-files 'apps/speed_limit/*.pack' 'apps/speed_limit/poland.pack.part*' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_kafas_explorer.js
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: node kit/tools/test_audio_test.js
@@ -91,9 +94,12 @@ jobs:
           node kit/tools/test_speed_limit_trip.js
           node kit/tools/test_speed_limit_trip.js apps/speed_limit
           node kit/tools/test_lufop_pack.js
+          cat apps/speed_limit/poland.pack.part{0,1} > apps/speed_limit/poland.pack
+          node kit/tools/poland/verify.js apps/speed_limit
+          rm apps/speed_limit/poland.pack
           test "$(stat -c %s apps/speed_limit/alsace.pack)" -le 10000000
           test "$(git ls-files 'apps/speed_limit/*.pack' | grep -vE '^apps/speed_limit/(alsace|franche-comte-trip|switzerland-west|alps-north|lufop-cameras)\.pack$' | wc -l)" -eq 0
-          test "$(git ls-files 'apps/speed_limit/*.pack' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
+          test "$(git ls-files 'apps/speed_limit/*.pack' 'apps/speed_limit/poland.pack.part*' | grep -v '/lufop-cameras.pack$' | xargs stat -c %s | awk '{s+=$1} END{print s}')" -le 32000000
       - run: node kit/tools/test_kafas_explorer.js
       - run: node kit/tools/test_speed_limit_outputs.js
       - run: node kit/tools/test_audio_test.js

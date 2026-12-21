@@ -37,6 +37,31 @@ class Pages {
         this.fd = fd; this.size = size;
         this.map = new Map();
         this.lastN = -1; this.last = null;
+        const head = this.raw(0,8);
+        if (head.toString('ascii',0,4)==='SLZ1') {
+            this.size=head.readUInt32LE(4);
+            if(!this.size||this.size>32000000)throw Error('SLZ length');
+            const n=Math.ceil(this.size/65536), idx=this.raw(8,n*4);
+            let off=8+n*4;
+            this.blocks=[];
+            for(let i=0;i<n;i++){
+                const len=idx.readUInt32LE(i*4);
+                if(!len||len>66000)throw Error('SLZ index');
+                this.blocks.push([off,len]);off+=len;
+            }
+            if(off!==size)throw Error('SLZ size mismatch');
+        }
+    }
+    raw(off,len) {
+        const b=Buffer.alloc(len);
+        if(fs.readSync(this.fd,b,0,len,off)!==len)throw Error('Map read failed');
+        return b;
+    }
+    inflate(n) {
+        if(this.current===n)return this.block;
+        const a=this.blocks[n], data=require('zlib').inflateSync(this.raw(a[0],a[1]));
+        if(data.length!==Math.min(65536,this.size-n*65536))throw Error('SLZ block length');
+        this.current=n;this.block=data;return data;
         this.reads = 0;
     }
     page(off) {
@@ -44,8 +69,8 @@ class Pages {
         if (n === this.lastN) return this.last;
         let b = this.map.get(n);
         if (b) { this.map.delete(n); this.map.set(n, b); } else {
-            b = Buffer.allocUnsafe(PAGE);
-            fs.readSync(this.fd, b, 0, Math.min(PAGE, this.size - n * PAGE), n * PAGE);
+            
+            b=this.bytes(n*PAGE,Math.min(PAGE,this.size-n*PAGE));
             this.reads++;
             this.map.set(n, b);
             if (this.map.size > PAGES) this.map.delete(this.map.keys().next().value);
@@ -59,8 +84,13 @@ class Pages {
     i16(off) { return this.page(off).readInt16LE(off & (PAGE - 1)); }
     u8(off) { return this.page(off)[off & (PAGE - 1)]; }
     bytes(off, len) {
-        const b = Buffer.allocUnsafe(len);
-        fs.readSync(this.fd, b, 0, len, off);
+        if(!this.blocks)return this.raw(off,len);
+        if(off<0||len<0||off+len>this.size)throw Error('SLZ bounds');
+        const b=Buffer.alloc(len);
+        for(let pos=0;pos<len;){
+            const a=(off+pos)%65536, n=Math.min(len-pos,65536-a);
+            this.inflate(Math.floor((off+pos)/65536)).copy(b,pos,a,a+n);pos+=n;
+        }
         return b;
     }
 }

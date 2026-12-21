@@ -29,6 +29,7 @@ const { Cameras, camText, CAMERA_RANGES, cameraRange } = require('./cameras');
 const { CameraSound } = require('./camera_sound');
 const { MODES, VOLUMES, mode: soundMode, volume: soundVolume } = require('./camera_voice');
 const { CameraHeading, chooseCamera, loadCameraPack, importUsb } = require('./lufop_pack');
+const PL = require('./poland_cameras');
 const { Blitzer, mergeCamera } = require('./blitzer_live');
 const { Outputs, TARGETS } = require('./outputs');
 const { Fixes } = require('./fixes');
@@ -249,7 +250,7 @@ class Engine {
         if (this.settings.get('cameras') === 'warn' && !this.demo) {
             const heading=this.cameraHeading.update(this.fix,this.speed,now);
             const extra=this.lufop&&this.lufop.ahead(this.fix,heading,this.settings.get('cameraPotential')===true,warningDistance);
-            this.camera=chooseCamera(this.camera,extra);
+            this.camera=PL.ahead(this.fix,heading,warningDistance,chooseCamera(this.camera,extra));
             if(this.settings.get('blitzerLive')===true){
                 this.blitzer.enable();this.blitzer.tick(this.fix,this.speed,now);
                 this.camera=mergeCamera(this.camera,this.blitzer.ahead(this.fix,heading,warningDistance,now));
@@ -399,7 +400,7 @@ class Engine {
         }
         // the camera's distance in the pill beside the sign (with "---" when no limit is known)
         if (this.camera) {
-            const camera = (this.camera.potential ? '? ' : '') + camText(this.camera.dist);
+            const camera = (this.camera.kind === 'TronconDebut' ? 'OPP ' : this.camera.potential ? '? ' : '') + camText(this.camera.dist);
             this.view = this.view ? Object.assign({}, this.view, { camera }) : { limit: null, unknown: true, inferred: false, over: false, camera };
         }
     }
@@ -494,6 +495,7 @@ function fixesText(e) {
 }
 
 function cameraDataText(e) {
+    if(e.meta&&e.meta.region.indexOf('Polska')>=0 && (!e.region||e.region==='Polska'))return 'OSM PL: '+PL.fixed+' / OPP: '+PL.sections;
     const counts = e.meta && e.meta.cameraCounts;
     if (!counts) return 'OSM cameras: no map data';
     const total = Object.keys(counts).reduce((n,k) => n + counts[k], 0);

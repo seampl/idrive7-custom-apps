@@ -501,6 +501,8 @@ def build(app_id, language='en'):
             'userLoginRequired': False, 'backgroundPriority': 200, 'someipManifest': 'manifest.json',
         },
     }
+    if app_id == 'speed_limit':
+        pkg['mguHmi'] = ['ID7']
     if spec.get('mguInternet') or spec.get('internet'):
         pkg['mguInternet'] = True
     if spec.get('mguLocalOnly'):
@@ -521,10 +523,18 @@ def build(app_id, language='en'):
     if app_id == 'speed_limit':
         map_dir = os.path.join(APPS, app_id)
         maps = sorted(f for f in os.listdir(map_dir) if f.endswith('.pack'))
-        allowed = {'alsace.pack', 'franche-comte-trip.pack', 'switzerland-west.pack', 'alps-north.pack'}
+        allowed = {'alsace.pack', 'franche-comte-trip.pack', 'switzerland-west.pack', 'alps-north.pack', 'poland.pack'}
         if 'alsace.pack' not in maps or not set(maps) <= allowed | {'lufop-cameras.pack'}:
             raise ValueError('Unexpected Speed Limit maps')
-        if sum(os.path.getsize(os.path.join(map_dir, name)) for name in maps if name in allowed) > 32000000:
+        import hashlib
+        pl_path = os.path.join(map_dir, 'poland.pack')
+        with open(pl_path + '.part0', 'rb') as first, open(pl_path + '.part1', 'rb') as second:
+            pl_bytes = first.read() + second.read()
+        if hashlib.sha256(pl_bytes).hexdigest() != '7ae083666c3bc88b41f519a79b40153f796ef8057167ad249e9d8609f44ca323':
+            raise ValueError('Invalid Poland map')
+        with open(os.path.join(src, 'javascript', 'poland.pack'), 'wb') as pl_out:
+            pl_out.write(pl_bytes)
+        if len(pl_bytes) + sum(os.path.getsize(os.path.join(map_dir, name)) for name in maps if name in allowed and name != 'poland.pack') > 32000000:
             raise ValueError('Speed Limit map data exceeds 32 MB')
         if 'lufop-cameras.pack' in maps and os.path.getsize(os.path.join(map_dir, 'lufop-cameras.pack')) > 3000000:
             raise ValueError('Lufop camera data exceeds 3 MB')
@@ -533,6 +543,8 @@ def build(app_id, language='en'):
     for f in sorted(os.listdir(adir)):
         if f.startswith('.') or f in ('node_modules', '__pycache__') or f.endswith(('_auth.json', '_push.json')):
             continue   # editor/OS junk, local dependencies and local secrets never go into a package
+        if app_id == 'speed_limit' and f == 'poland.pack':
+            continue
         if f.endswith('.js'):
             shutil.copy(os.path.join(adir, f), os.path.join(src, 'javascript', 'app.js' if f == 'main.js' else f))
         elif app_id == 'speed_limit' and f in {'voice_speed_camera.pcmgz', 'voice_possible_control.pcmgz', 'voice_average_speed.pcmgz', 'voice_red_light.pcmgz', 'voice_police.pcmgz'}:

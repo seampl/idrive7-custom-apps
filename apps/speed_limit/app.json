@@ -1,8 +1,8 @@
 {
   "id": "speed_limit",
-  "title": "Speed Limit Trip (test)",
-  "description": "TomTom online speed limits with optional offline regional fallback and Cockpit+ FullView support. Automatic background startup, secure phone pairing and local manual API key entry. Higher-resolution instrument cluster signs. USB key import and refined sign proportions. QR-free one-time phone pairing. Direct pairing link in the main menu for OCR. Conditional and unrestricted speed signs with parked previews. Amber camera distance warning and parked previews. High-resolution sign digits and a dedicated code-based pairing page. Independent Lufop offline camera database with parked USB import and optional potential locations. Parked-only experimental audio channel tests in settings. Automatic camera alert through tested Overlay audio channel. Polish Zuzanna voice alerts and independent sample volume.",
-  "version": "1.0.45",
+  "title": "Speed Limit PL",
+  "description": "Polska offline OSM + OPP, TomTom, Lufop, Zuzanna PL. Alsace, Franche-Comte, Western Switzerland, Northern French Alps.",
+  "version": "1.0.46",
   "vendor": "custom",
   "loggingId": "OASL",
   "iconGlyph": "60",
